@@ -98,7 +98,7 @@ object NotificationEventMapper {
         return record.category == CATEGORY_CALL
     }
 
-    private fun isClockPackage(packageName: String): Boolean {
+    fun isClockPackage(packageName: String): Boolean {
         if (packageName in KNOWN_CLOCK_PACKAGES) return true
         val lower = packageName.lowercase()
         return lower.contains("deskclock") ||
@@ -172,10 +172,11 @@ object NotificationEventMapper {
         } else {
             null
         }
-        val compact = if (displaySubtitle.isNotEmpty() && displaySubtitle.length <= MAX_COMPACT_LABEL_CHARS) {
-            displaySubtitle
-        } else {
-            displayTitle.take(MAX_COMPACT_LABEL_CHARS)
+        val extractedTimeToken = TIME_TOKEN_REGEX.find("$displayTitle $displaySubtitle")?.value
+        val compact = when {
+            extractedTimeToken != null -> extractedTimeToken
+            displaySubtitle.isNotEmpty() && displaySubtitle.length <= MAX_COMPACT_LABEL_CHARS -> displaySubtitle
+            else -> displayTitle.take(MAX_COMPACT_LABEL_CHARS)
         }
         return IslandEvent(
             id = eventIdForKey(record.key),
@@ -251,6 +252,7 @@ object NotificationEventMapper {
         return IslandActionIcon.OPEN
     }
 
+    private val TIME_TOKEN_REGEX = Regex("""\b\d{1,2}:\d{2}(?::\d{2})?\b""")
     private const val MAX_COMPACT_LABEL_CHARS = 18
     private const val MAX_ACTIONS = 2
 }

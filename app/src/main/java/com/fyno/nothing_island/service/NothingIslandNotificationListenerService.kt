@@ -2,6 +2,7 @@ package com.fyno.nothing_island.service
 
 import android.app.Notification
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -124,7 +125,7 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
         // Google Clock and several OEM clock apps render timers/stopwatches inside custom
         // RemoteViews with an embedded <Chronometer> instead of EXTRA_SHOW_CHRONOMETER/EXTRA_TITLE.
         if (!usesChronometer || (title.isEmpty() && text.isEmpty())) {
-            val remoteInfo = extractRemoteViewsInfo(notification)
+            val remoteInfo = extractRemoteViewsInfo(notification, sourcePackage)
             if (remoteInfo != null) {
                 if (!usesChronometer && remoteInfo.chronometerBaseWallMs != null) {
                     usesChronometer = true
@@ -137,7 +138,22 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
                 if (text.isEmpty() && remoteInfo.texts.size >= 2) {
                     text = remoteInfo.texts[1]
                 }
+                if (text.isEmpty() && !remoteInfo.chronometerText.isNullOrEmpty() && remoteInfo.chronometerText != title) {
+                    text = remoteInfo.chronometerText
+                }
             }
+        }
+
+        // Google Clock fallback: on Android 14+, countdown timers often expose target finish time
+        // in notification.when (in the future) even when EXTRA_SHOW_CHRONOMETER is false.
+        val nowMs = System.currentTimeMillis()
+        if (!usesChronometer &&
+            NotificationEventMapper.isClockPackage(sourcePackage) &&
+            notification.`when` > nowMs + 1_000L
+        ) {
+            usesChronometer = true
+            chronometerBaseMs = notification.`when`
+            chronometerCountDown = true
         }
 
         if (title.isEmpty()) {
@@ -219,56 +235,78 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
     private data class RemoteViewsInfo(
         val texts: List<String>,
         val chronometerBaseWallMs: Long?,
-        val chronometerCountDown: Boolean
+        val chronometerCountDown: Boolean,
+        val chronometerText: String?
     )
 
     @Suppress("DEPRECATION")
-    private fun extractRemoteViewsInfo(notification: Notification): RemoteViewsInfo? {
-        val remoteViews: RemoteViews = notification.contentView ?: notification.bigContentView ?: return null
-        return runCatching {
-            val parent = FrameLayout(applicationContext)
-            val root = remoteViews.apply(applicationContext, parent)
-            val texts = mutableListOf<String>()
-            var chronoBaseWallMs: Long? = null
-            var chronoCountDown = false
+    private fun extractRemoteViewsInfo(notification: Notification, sourcePackage: String): RemoteViewsInfo? {
+        val candidates = listOfNotNull(
+            notification.contentView,
+            notification.bigContentView,
+            notification.headsUpContentView
+        )
+        if (candidates.isEmpty()) return null
 
-            fun traverse(view: View) {
-                when (view) {
-                    is Chronometer -> {
-                        if (chronoBaseWallMs == null) {
-                            val deltaFromElapsed = view.base - SystemClock.elapsedRealtime()
-                            chronoBaseWallMs = System.currentTimeMillis() + deltaFromElapsed
-                            chronoCountDown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                                view.isCountDown
-                            } else {
-                                false
+        val inflateContext = runCatching {
+            createPackageContext(sourcePackage, Context.CONTEXT_IGNORE_SECURITY)
+        }.getOrDefault(applicationContext)
+
+        val texts = mutableListOf<String>()
+        var chronoBaseWallMs: Long? = null
+        var chronoCountDown = false
+        var chronoText: String? = null
+
+        for (remoteViews in candidates) {
+            runCatching {
+                val parent = FrameLayout(inflateContext)
+                val root = remoteViews.apply(inflateContext, parent)
+
+                fun traverse(view: View) {
+                    when (view) {
+                        is Chronometer -> {
+                            val rendered = view.text?.toString()?.trim().orEmpty()
+                            if (chronoText.isNullOrEmpty() && rendered.isNotEmpty()) {
+                                chronoText = rendered
+                            }
+                            if (chronoBaseWallMs == null && view.base > 0L) {
+                                val deltaFromElapsed = view.base - SystemClock.elapsedRealtime()
+                                chronoBaseWallMs = System.currentTimeMillis() + deltaFromElapsed
+                                chronoCountDown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                                    view.isCountDown
+                                } else {
+                                    false
+                                }
+                            }
+                        }
+                        is TextView -> {
+                            val value = view.text?.toString()?.trim().orEmpty()
+                            if (value.isNotEmpty() && value !in texts) {
+                                texts.add(value)
                             }
                         }
                     }
-                    is TextView -> {
-                        val value = view.text?.toString()?.trim().orEmpty()
-                        if (value.isNotEmpty() && value !in texts) {
-                            texts.add(value)
+                    if (view is ViewGroup) {
+                        for (i in 0 until view.childCount) {
+                            traverse(view.getChildAt(i))
                         }
                     }
                 }
-                if (view is ViewGroup) {
-                    for (i in 0 until view.childCount) {
-                        traverse(view.getChildAt(i))
-                    }
-                }
-            }
 
-            traverse(root)
-            if (texts.isEmpty() && chronoBaseWallMs == null) {
-                null
-            } else {
-                RemoteViewsInfo(
-                    texts = texts,
-                    chronometerBaseWallMs = chronoBaseWallMs,
-                    chronometerCountDown = chronoCountDown
-                )
+                traverse(root)
             }
-        }.getOrNull()
+            if (chronoBaseWallMs != null && texts.isNotEmpty()) break
+        }
+
+        return if (texts.isEmpty() && chronoBaseWallMs == null && chronoText.isNullOrEmpty()) {
+            null
+        } else {
+            RemoteViewsInfo(
+                texts = texts,
+                chronometerBaseWallMs = chronoBaseWallMs,
+                chronometerCountDown = chronoCountDown,
+                chronometerText = chronoText
+            )
+        }
     }
 }
