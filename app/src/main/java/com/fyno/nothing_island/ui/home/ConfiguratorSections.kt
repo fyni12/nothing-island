@@ -19,8 +19,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -498,8 +500,10 @@ fun LazyListScope.behaviorConfiguratorItems(
     onUpdateVisibilityGuards: (
         hideInFullscreen: Boolean?,
         hideInLandscape: Boolean?,
-        hideOnLockScreen: Boolean?
+        hideOnLockScreen: Boolean?,
+        hideInGameMode: Boolean?
     ) -> Unit,
+    onPeekDurationChanged: (Int) -> Unit,
     onHideSensitiveOnLockScreenChanged: (Boolean) -> Unit,
     onAutoStartOnBootChanged: (Boolean) -> Unit,
     onResetAll: () -> Unit
@@ -670,6 +674,17 @@ fun LazyListScope.behaviorConfiguratorItems(
             Spacer(modifier = Modifier.height(12.dp))
 
             NothingSliderRow(
+                title = "Aviso emergente (Peek)",
+                valueLabel = "${settings.peekDurationSec} s",
+                value = settings.peekDurationSec.toFloat(),
+                valueRange = 1f..8f,
+                steps = 6,
+                onValueChange = { onPeekDurationChanged(it.roundToInt()) }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            NothingSliderRow(
                 title = "Eventos del sistema (carga, BT, sonido)",
                 valueLabel = "${settings.systemEventAutoHideSec} s",
                 value = settings.systemEventAutoHideSec.toFloat(),
@@ -707,10 +722,21 @@ fun LazyListScope.behaviorConfiguratorItems(
             Spacer(modifier = Modifier.height(10.dp))
 
             NothingSettingToggleRow(
+                title = "Ocultar en Modo Juego",
+                description = "Suprime la isla por completo al jugar (detección automática de juegos + lista manual en la pestaña APPS).",
+                checked = settings.hideInGameMode,
+                onCheckedChange = { onUpdateVisibilityGuards(null, null, null, it) }
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+            DotMatrixDivider()
+            Spacer(modifier = Modifier.height(6.dp))
+
+            NothingSettingToggleRow(
                 title = "Ocultar en pantalla completa",
                 description = "Desmonta la isla al ver vídeos o jugar en modo inmersivo.",
                 checked = settings.hideInFullscreen,
-                onCheckedChange = { onUpdateVisibilityGuards(it, null, null) }
+                onCheckedChange = { onUpdateVisibilityGuards(it, null, null, null) }
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -721,7 +747,7 @@ fun LazyListScope.behaviorConfiguratorItems(
                 title = "Ocultar en modo horizontal",
                 description = "Evita interferencias al girar el teléfono en apaisado.",
                 checked = settings.hideInLandscape,
-                onCheckedChange = { onUpdateVisibilityGuards(null, it, null) }
+                onCheckedChange = { onUpdateVisibilityGuards(null, it, null, null) }
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -732,7 +758,7 @@ fun LazyListScope.behaviorConfiguratorItems(
                 title = "Ocultar en pantalla de bloqueo",
                 description = "Mantiene la isla oculta hasta desbloquear el dispositivo.",
                 checked = settings.hideOnLockScreen,
-                onCheckedChange = { onUpdateVisibilityGuards(null, null, it) }
+                onCheckedChange = { onUpdateVisibilityGuards(null, null, it, null) }
             )
 
             if (!settings.hideOnLockScreen) {
@@ -776,12 +802,26 @@ fun LazyListScope.behaviorConfiguratorItems(
     }
 }
 
-fun LazyListScope.ignoredAppsConfiguratorItems(
+enum class AppsFilterSubTab(val label: String) {
+    PEEK("PEEK"),
+    GAMES("JUEGOS"),
+    IGNORED("IGNORADAS")
+}
+
+fun LazyListScope.appsConfiguratorItems(
+    subTab: AppsFilterSubTab,
+    onSelectSubTab: (AppsFilterSubTab) -> Unit,
     apps: List<InstalledAppInfo>,
-    ignoredPackages: Set<String>,
+    settings: IslandSettings,
     loading: Boolean,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
+    onPeekDurationChanged: (Int) -> Unit,
+    onTogglePackagePeek: (String, Boolean) -> Unit,
+    onSelectMessagingForPeek: () -> Unit,
+    onTestPeek: () -> Unit,
+    onOpenAppNotificationSettings: (String) -> Unit,
+    onToggleGameModePackage: (String, Boolean) -> Unit,
     onTogglePackageIgnored: (String, Boolean) -> Unit
 ) {
     val normalizedQuery = searchQuery.trim().lowercase()
@@ -798,26 +838,168 @@ fun LazyListScope.ignoredAppsConfiguratorItems(
         NothingCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                NothingSectionHeader(
-                    title = "Aplicaciones Ignoradas",
-                    modifier = Modifier.weight(1f),
-                    accentDot = true
-                )
-                NothingStatusBadge(
-                    label = "${ignoredPackages.size} SILENCIADAS",
-                    dotColor = if (ignoredPackages.isEmpty()) NothingGreenOk else NothingRed
-                )
+                AppsFilterSubTab.entries.forEach { tab ->
+                    NothingChoiceChip(
+                        label = tab.label,
+                        selected = subTab == tab,
+                        onClick = { onSelectSubTab(tab) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "Activa el interruptor en las apps que NO quieres que muestren avisos en la isla.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Spacer(modifier = Modifier.height(14.dp))
+            DotMatrixDivider()
+            Spacer(modifier = Modifier.height(12.dp))
+
+            when (subTab) {
+                AppsFilterSubTab.PEEK -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        NothingSectionHeader(
+                            title = "Avisos Emergentes (Peek)",
+                            modifier = Modifier.weight(1f),
+                            accentDot = true
+                        )
+                        NothingStatusBadge(
+                            label = "${settings.peekNotificationPackages.size} ACTIVAS",
+                            dotColor = if (settings.peekNotificationPackages.isEmpty()) {
+                                MaterialTheme.colorScheme.outline
+                            } else {
+                                NothingRed
+                            }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Las apps marcadas despliegan la isla en formato Peek sin robar foco durante el tiempo elegido. Toca el aviso para ir directo al chat.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    NothingSliderRow(
+                        title = "Duración del Peek",
+                        valueLabel = "${settings.peekDurationSec} s",
+                        value = settings.peekDurationSec.toFloat(),
+                        valueRange = 1f..8f,
+                        steps = 6,
+                        onValueChange = { onPeekDurationChanged(it.roundToInt()) }
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onSelectMessagingForPeek,
+                            modifier = Modifier.weight(1f),
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "MARCAR MENSAJERÍA",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Button(
+                            onClick = onTestPeek,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = NothingRed,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.NotificationsActive,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text(
+                                text = "PROBAR",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Text(
+                        text = "Consejo: pulsa el botón de ajustes junto a cada app marcada y desactiva «Mostrar en pantalla» en su canal para evitar la burbuja por defecto de Android.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                AppsFilterSubTab.GAMES -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        NothingSectionHeader(
+                            title = "Apps en Modo Juego",
+                            modifier = Modifier.weight(1f),
+                            accentDot = true
+                        )
+                        NothingStatusBadge(
+                            label = if (settings.hideInGameMode) {
+                                "${settings.gameModePackages.size} MANUALES"
+                            } else {
+                                "DESACTIVADO"
+                            },
+                            dotColor = if (settings.hideInGameMode) NothingGreenOk else NothingRed
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Android detecta juegos automáticamente (etiquetados AUTO). Marca aquí cualquier otra app donde quieras ocultar la isla por completo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                AppsFilterSubTab.IGNORED -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        NothingSectionHeader(
+                            title = "Aplicaciones Ignoradas",
+                            modifier = Modifier.weight(1f),
+                            accentDot = true
+                        )
+                        NothingStatusBadge(
+                            label = "${settings.ignoredPackages.size} SILENCIADAS",
+                            dotColor = if (settings.ignoredPackages.isEmpty()) NothingGreenOk else NothingRed
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Activa el interruptor en las apps que NO quieres que muestren avisos en la isla.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -898,8 +1080,12 @@ fun LazyListScope.ignoredAppsConfiguratorItems(
             }
         }
     } else {
-        items(items = filteredApps, key = { it.packageName }) { app ->
-            val isIgnored = app.packageName in ignoredPackages
+        items(items = filteredApps, key = { "${subTab.name}:${it.packageName}" }) { app ->
+            val checked = when (subTab) {
+                AppsFilterSubTab.PEEK -> app.packageName in settings.peekNotificationPackages
+                AppsFilterSubTab.GAMES -> app.packageName in settings.gameModePackages
+                AppsFilterSubTab.IGNORED -> app.packageName in settings.ignoredPackages
+            }
             NothingCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -909,16 +1095,28 @@ fun LazyListScope.ignoredAppsConfiguratorItems(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(end = 12.dp),
+                            .padding(end = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text(
-                            text = app.label,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = app.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (subTab == AppsFilterSubTab.GAMES && app.isSystemGame) {
+                                NothingStatusBadge(
+                                    label = "AUTO",
+                                    dotColor = NothingGreenOk
+                                )
+                            }
+                        }
                         Text(
                             text = app.packageName,
                             style = MaterialTheme.typography.bodySmall,
@@ -928,14 +1126,37 @@ fun LazyListScope.ignoredAppsConfiguratorItems(
                         )
                     }
 
-                    Switch(
-                        checked = isIgnored,
-                        onCheckedChange = { onTogglePackageIgnored(app.packageName, it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                            checkedTrackColor = NothingRed
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (subTab == AppsFilterSubTab.PEEK && checked) {
+                            IconButton(
+                                onClick = { onOpenAppNotificationSettings(app.packageName) }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Tune,
+                                    contentDescription = "Ajustes de notificaciones de ${app.label}",
+                                    tint = NothingRed
+                                )
+                            }
+                        }
+
+                        Switch(
+                            checked = checked,
+                            onCheckedChange = { enabled ->
+                                when (subTab) {
+                                    AppsFilterSubTab.PEEK -> onTogglePackagePeek(app.packageName, enabled)
+                                    AppsFilterSubTab.GAMES -> onToggleGameModePackage(app.packageName, enabled)
+                                    AppsFilterSubTab.IGNORED -> onTogglePackageIgnored(app.packageName, enabled)
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                checkedTrackColor = NothingRed
+                            )
                         )
-                    )
+                    }
                 }
             }
         }

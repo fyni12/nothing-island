@@ -79,6 +79,22 @@ object PermissionStatusChecker {
     fun notificationListenerSettingsIntent(): Intent =
         Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    fun appNotificationSettingsIntent(context: Context, targetPackage: String): Intent {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val direct = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, targetPackage)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (direct.resolveActivity(context.packageManager) != null) {
+                return direct
+            }
+        }
+        return Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:$targetPackage")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
     @SuppressLint("BatteryLife")
     fun batteryOptimizationIntent(context: Context): Intent {
         val directIntent = Intent(

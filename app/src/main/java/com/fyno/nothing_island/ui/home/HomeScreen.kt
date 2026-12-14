@@ -87,6 +87,7 @@ fun HomeScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedTab by rememberSaveable { mutableStateOf(ConfiguratorTab.HOME) }
+    var selectedAppsSubTab by rememberSaveable { mutableStateOf(AppsFilterSubTab.PEEK) }
 
     val currentTab by rememberUpdatedState(selectedTab)
     val currentCanShowGuide by rememberUpdatedState(
@@ -264,6 +265,7 @@ fun HomeScreen(
                         onUpdateInteractions = viewModel::updateInteractions,
                         onUpdateTimeouts = viewModel::updateTimeouts,
                         onUpdateVisibilityGuards = viewModel::updateVisibilityGuards,
+                        onPeekDurationChanged = viewModel::setPeekDurationSec,
                         onHideSensitiveOnLockScreenChanged = {
                             viewModel.updatePrivacyAndCompact(hideSensitiveOnLockScreen = it)
                         },
@@ -273,12 +275,26 @@ fun HomeScreen(
                 }
 
                 ConfiguratorTab.APPS -> {
-                    ignoredAppsConfiguratorItems(
+                    appsConfiguratorItems(
+                        subTab = selectedAppsSubTab,
+                        onSelectSubTab = { selectedAppsSubTab = it },
                         apps = uiState.installedApps,
-                        ignoredPackages = uiState.settings.ignoredPackages,
+                        settings = uiState.settings,
                         loading = uiState.appsLoading,
                         searchQuery = uiState.appSearchQuery,
                         onSearchQueryChange = viewModel::setAppSearchQuery,
+                        onPeekDurationChanged = viewModel::setPeekDurationSec,
+                        onTogglePackagePeek = viewModel::setPackagePeekEnabled,
+                        onSelectMessagingForPeek = viewModel::selectInstalledMessagingForPeek,
+                        onTestPeek = viewModel::triggerSamplePeekNotification,
+                        onOpenAppNotificationSettings = { pkg ->
+                            runCatching {
+                                context.startActivity(
+                                    PermissionStatusChecker.appNotificationSettingsIntent(context, pkg)
+                                )
+                            }
+                        },
+                        onToggleGameModePackage = viewModel::setGameModePackage,
                         onTogglePackageIgnored = viewModel::setPackageIgnored
                     )
                 }
