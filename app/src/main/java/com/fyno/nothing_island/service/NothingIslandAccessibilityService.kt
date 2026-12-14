@@ -36,10 +36,14 @@ class NothingIslandAccessibilityService : AccessibilityService() {
     private var serviceScope: CoroutineScope? = null
     private var windowController: IslandWindowController? = null
     private var systemEventsMonitor: SystemEventsMonitor? = null
+    private var gameModeDetector: GameModeDetector? = null
     private var screenReceiverRegistered = false
     private var isScreenOff = false
     private var islandEnabled = true
     private var hideInFullscreen = true
+    private var hideInGameMode = true
+    private var gameModePackages: Set<String> = emptySet()
+    private var lastForegroundPackage: String? = null
     private var lastIslandEnabled: Boolean? = null
 
     private val screenStateReceiver = object : BroadcastReceiver() {
@@ -87,6 +91,7 @@ class NothingIslandAccessibilityService : AccessibilityService() {
             stateManager = IslandRuntime.manager
         )
         systemEventsMonitor = monitor
+        gameModeDetector = GameModeDetector(applicationContext)
         lastIslandEnabled = null
 
         val settingsRepository = DataStoreIslandSettingsRepository(applicationContext)
@@ -96,11 +101,19 @@ class NothingIslandAccessibilityService : AccessibilityService() {
                 lastIslandEnabled = settings.islandEnabled
                 islandEnabled = settings.islandEnabled
                 hideInFullscreen = settings.hideInFullscreen
+                hideInGameMode = settings.hideInGameMode
+                gameModePackages = settings.gameModePackages
                 IslandRuntime.manager.updateSettings(settings)
                 controller.updateSettings(settings)
 
                 if (settings.islandEnabled) {
                     monitor.start()
+                    val inGame = if (hideInGameMode) {
+                        gameModeDetector?.isGamePackage(lastForegroundPackage, gameModePackages) == true
+                    } else {
+                        false
+                    }
+                    IslandRuntime.manager.updateSuppression { it.copy(inGameMode = inGame) }
                     if (enabledChanged) {
                         syncInitialVisibilityGuards()
                         ServiceStartupCoordinator.requestNotificationListenerRebindIfNeeded(
@@ -125,10 +138,22 @@ class NothingIslandAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         if (!islandEnabled || isScreenOff) return
+
+        val eventPkg = event.packageName?.toString()
+        if (!GameModePolicy.shouldIgnoreWindowPackage(eventPkg, packageName)) {
+            lastForegroundPackage = eventPkg
+        }
+
+        val inGame = if (hideInGameMode) {
+            gameModeDetector?.isGamePackage(lastForegroundPackage, gameModePackages) == true
+        } else {
+            false
+        }
         val fullscreen = if (hideInFullscreen) detectFullscreenFromSystemWindows() else false
         IslandRuntime.manager.updateSuppression {
             it.copy(
                 inFullscreen = fullscreen,
+                inGameMode = inGame,
                 onLockScreen = isKeyguardLocked()
             )
         }
@@ -147,6 +172,8 @@ class NothingIslandAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         systemEventsMonitor?.stop()
         systemEventsMonitor = null
+        gameModeDetector?.clearCache()
+        gameModeDetector = null
         unregisterScreenReceiver()
         windowController?.detach()
         windowController = null

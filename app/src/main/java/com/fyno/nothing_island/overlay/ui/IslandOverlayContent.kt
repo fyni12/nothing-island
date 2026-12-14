@@ -150,6 +150,7 @@ fun IslandOverlayContent(
     }
     val isCalibration = event.id == CALIBRATION_GUIDE_ID
     val expanded = !isCalibration && state.displayMode == IslandDisplayMode.EXPANDED
+    val isPeek = !isCalibration && state.displayMode == IslandDisplayMode.PEEK
     val speed = settings.animationSpeed.coerceIn(0.5f, 2.0f)
     val powerSave = settings.animationStyle == AnimationStyle.MINIMAL_POWER_SAVE || systemPowerSave
     val isLiquidGlass = settings.themeMode == AppThemeMode.LIQUID_GLASS
@@ -178,12 +179,23 @@ fun IslandOverlayContent(
             fontExtraDp
         ).dp
 
-    val targetWidth = if (expanded) settings.expandedWidthDp.coerceIn(260, 360).dp else compactWidth
-    val targetHeight = if (expanded) expandedHeight else compactHeight
-    val targetCorner = if (expanded) {
-        settings.expandedCornerRadiusDp.coerceIn(14, 36).dp
-    } else {
-        (settings.pillHeightDp / 2).coerceAtLeast(12).dp
+    val peekWidth = (settings.expandedWidthDp - 12).coerceIn(248, 344).dp
+    val peekHeight = (expandedTopPadding + 58 + fontExtraDp).dp
+
+    val targetWidth = when {
+        expanded -> settings.expandedWidthDp.coerceIn(260, 360).dp
+        isPeek -> peekWidth
+        else -> compactWidth
+    }
+    val targetHeight = when {
+        expanded -> expandedHeight
+        isPeek -> peekHeight
+        else -> compactHeight
+    }
+    val targetCorner = when {
+        expanded -> settings.expandedCornerRadiusDp.coerceIn(14, 36).dp
+        isPeek -> settings.expandedCornerRadiusDp.coerceIn(18, 28).dp
+        else -> (settings.pillHeightDp / 2).coerceAtLeast(12).dp
     }
 
     val animatedWidth by animateDpAsState(
@@ -202,7 +214,7 @@ fun IslandOverlayContent(
         label = "islandCorner"
     )
     val expandedAlpha by animateFloatAsState(
-        targetValue = if (expanded) 1f else 0f,
+        targetValue = if (expanded || isPeek) 1f else 0f,
         animationSpec = if (powerSave) {
             snap()
         } else {
@@ -312,20 +324,26 @@ fun IslandOverlayContent(
                 enabled = !isCalibration,
                 onClick = {
                     triggerHaptic()
-                    if (expanded) {
-                        val openAction = if (redactSensitive) null else event.onOpen
-                        if (openAction != null) {
-                            openAction()
-                            onCollapse()
-                        } else {
-                            onCollapse()
+                    when {
+                        isPeek -> {
+                            val openAction = if (redactSensitive) null else event.onOpen
+                            openAction?.invoke()
+                            onDismiss()
                         }
-                    } else {
-                        onToggleExpand()
+                        expanded -> {
+                            val openAction = if (redactSensitive) null else event.onOpen
+                            if (openAction != null) {
+                                openAction()
+                                onCollapse()
+                            } else {
+                                onCollapse()
+                            }
+                        }
+                        else -> onToggleExpand()
                     }
                 },
                 onLongClick = {
-                    if (!expanded) {
+                    if (!expanded && !isPeek) {
                         when (settings.compactLongPressAction) {
                             CompactLongPressAction.OPEN_APP -> {
                                 if (!redactSensitive) {
@@ -348,6 +366,21 @@ fun IslandOverlayContent(
         Box(modifier = baseModifier) {
             if (isCalibration) {
                 CalibrationBlueDotBody(pillHeightDp = compactHeight)
+            } else if (isPeek) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = expandedAlpha }
+                ) {
+                    PeekIslandBody(
+                        event = event,
+                        isLiquidGlass = isLiquidGlass,
+                        accentColor = accentColor,
+                        redactSensitive = redactSensitive,
+                        topPaddingDp = expandedTopPadding.dp,
+                        fontScale = fontScale
+                    )
+                }
             } else if (expanded) {
                 Box(
                     modifier = Modifier
@@ -665,6 +698,93 @@ private fun CompactIslandBody(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PeekIslandBody(
+    event: IslandEvent,
+    isLiquidGlass: Boolean,
+    accentColor: Color,
+    redactSensitive: Boolean,
+    topPaddingDp: Dp,
+    fontScale: Float
+) {
+    val displayTitle = if (redactSensitive) "NOTIFICACIÓN" else event.title
+    val displaySubtitle = if (redactSensitive) {
+        "Contenido oculto en pantalla de bloqueo"
+    } else {
+        event.subtitle.ifEmpty { event.compactLabel }
+    }
+    val appTag = if (redactSensitive) "" else event.compactLabel.take(12).uppercase()
+
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(start = 14.dp, end = 14.dp, top = topPaddingDp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(if (isLiquidGlass) LiquidGlassChipSurface else NothingSurfaceVariantDark)
+                .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = iconForBadge(event.badge),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = accentColor
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = displayTitle,
+                    fontFamily = NothingBodyFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = (12.5f * fontScale).sp,
+                    color = NothingTextPrimaryDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (appTag.isNotEmpty() && !displayTitle.equals(event.compactLabel, ignoreCase = true)) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = appTag,
+                        fontFamily = NothingDotFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = (9f * fontScale).sp,
+                        letterSpacing = 0.6.sp,
+                        color = accentColor,
+                        maxLines = 1
+                    )
+                }
+            }
+            if (displaySubtitle.isNotEmpty()) {
+                Text(
+                    text = displaySubtitle,
+                    fontFamily = NothingBodyFontFamily,
+                    fontSize = (11.5f * fontScale).sp,
+                    lineHeight = (14.5f * fontScale).sp,
+                    color = NothingTextSecondaryDark,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
