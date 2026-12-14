@@ -34,6 +34,7 @@ interface IslandSettingsRepository {
     val settings: Flow<IslandSettings>
 
     suspend fun setIslandEnabled(enabled: Boolean)
+    suspend fun setAutoStartOnBoot(enabled: Boolean)
     suspend fun setThemeMode(mode: AppThemeMode)
     suspend fun updateGeometry(
         offsetXdp: Int? = null,
@@ -112,6 +113,10 @@ class DataStoreIslandSettingsRepository(
 
     override suspend fun setIslandEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.ISLAND_ENABLED] = enabled }
+    }
+
+    override suspend fun setAutoStartOnBoot(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTO_START_ON_BOOT] = enabled }
     }
 
     override suspend fun setThemeMode(mode: AppThemeMode) {
@@ -267,6 +272,7 @@ class DataStoreIslandSettingsRepository(
         val defaults = IslandSettings()
         return IslandSettings(
             islandEnabled = prefs[Keys.ISLAND_ENABLED] ?: defaults.islandEnabled,
+            autoStartOnBoot = prefs[Keys.AUTO_START_ON_BOOT] ?: defaults.autoStartOnBoot,
             themeMode = prefs[Keys.THEME_MODE]?.let { parseEnum(it, defaults.themeMode) } ?: defaults.themeMode,
             offsetXdp = prefs[Keys.OFFSET_X_DP] ?: defaults.offsetXdp,
             offsetYdp = prefs[Keys.OFFSET_Y_DP] ?: defaults.offsetYdp,
@@ -328,6 +334,7 @@ class DataStoreIslandSettingsRepository(
 
     private object Keys {
         val ISLAND_ENABLED = booleanPreferencesKey("island_enabled")
+        val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val OFFSET_X_DP = intPreferencesKey("offset_x_dp")
         val OFFSET_Y_DP = intPreferencesKey("offset_y_dp")

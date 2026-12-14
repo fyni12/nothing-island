@@ -60,6 +60,7 @@ enum class CompactRightIndicator {
 
 data class IslandSettings(
     val islandEnabled: Boolean = true,
+    val autoStartOnBoot: Boolean = false,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
     // Position & size (calibrated defaults for Nothing Phone (2a) centered punch-hole)
     val offsetXdp: Int = 0,

@@ -206,6 +206,7 @@ fun HomeScreen(
                             accessibilityEnabled = uiState.permissions.accessibilityEnabled,
                             notificationListenerEnabled = uiState.permissions.notificationListenerEnabled,
                             bluetoothGranted = uiState.permissions.bluetoothConnectGranted,
+                            batteryOptimizationIgnored = uiState.permissions.batteryOptimizationIgnored,
                             onOpenAccessibility = {
                                 context.startActivity(PermissionStatusChecker.accessibilitySettingsIntent())
                             },
@@ -216,6 +217,9 @@ fun HomeScreen(
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                     bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
                                 }
+                            },
+                            onRequestBatteryUnrestricted = {
+                                context.startActivity(PermissionStatusChecker.batteryOptimizationIntent(context))
                             }
                         )
                     }
@@ -263,6 +267,7 @@ fun HomeScreen(
                         onHideSensitiveOnLockScreenChanged = {
                             viewModel.updatePrivacyAndCompact(hideSensitiveOnLockScreen = it)
                         },
+                        onAutoStartOnBootChanged = viewModel::setAutoStartOnBoot,
                         onResetAll = viewModel::resetToDefaults
                     )
                 }
@@ -542,9 +547,11 @@ private fun PermissionsCard(
     accessibilityEnabled: Boolean,
     notificationListenerEnabled: Boolean,
     bluetoothGranted: Boolean,
+    batteryOptimizationIgnored: Boolean,
     onOpenAccessibility: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
-    onRequestBluetooth: () -> Unit
+    onRequestBluetooth: () -> Unit,
+    onRequestBatteryUnrestricted: () -> Unit
 ) {
     NothingCard {
         NothingSectionHeader(title = "Permisos del Sistema", accentDot = true)
@@ -570,6 +577,19 @@ private fun PermissionsCard(
             required = true,
             actionLabel = "Activar",
             onAction = onOpenNotificationAccess
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+        DotMatrixDivider()
+        Spacer(modifier = Modifier.height(12.dp))
+
+        PermissionRow(
+            title = "Ejecución sin restricciones",
+            description = "Mantiene la isla siempre activa y evita que el sistema la cierre tras reiniciar.",
+            granted = batteryOptimizationIgnored,
+            required = false,
+            actionLabel = "Permitir",
+            onAction = onRequestBatteryUnrestricted
         )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

@@ -501,8 +501,23 @@ fun LazyListScope.behaviorConfiguratorItems(
         hideOnLockScreen: Boolean?
     ) -> Unit,
     onHideSensitiveOnLockScreenChanged: (Boolean) -> Unit,
+    onAutoStartOnBootChanged: (Boolean) -> Unit,
     onResetAll: () -> Unit
 ) {
+    item {
+        NothingCard {
+            NothingSectionHeader(title = "Inicio y Persistencia", accentDot = true)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            NothingSettingToggleRow(
+                title = "Iniciar al encender el teléfono",
+                description = "Reactiva la isla automáticamente tras reiniciar el dispositivo (solo si la isla está activada).",
+                checked = settings.autoStartOnBoot,
+                onCheckedChange = onAutoStartOnBootChanged
+            )
+        }
+    }
+
     item {
         NothingCard {
             NothingSectionHeader(title = "Gestos e Interacción", accentDot = true)

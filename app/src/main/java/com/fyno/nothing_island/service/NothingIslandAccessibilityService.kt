@@ -40,6 +40,7 @@ class NothingIslandAccessibilityService : AccessibilityService() {
     private var isScreenOff = false
     private var islandEnabled = true
     private var hideInFullscreen = true
+    private var lastIslandEnabled: Boolean? = null
 
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -85,16 +86,32 @@ class NothingIslandAccessibilityService : AccessibilityService() {
             context = applicationContext,
             stateManager = IslandRuntime.manager
         )
-        monitor.start()
         systemEventsMonitor = monitor
+        lastIslandEnabled = null
 
         val settingsRepository = DataStoreIslandSettingsRepository(applicationContext)
         scope.launch {
             settingsRepository.settings.collectLatest { settings ->
+                val enabledChanged = lastIslandEnabled != settings.islandEnabled
+                lastIslandEnabled = settings.islandEnabled
                 islandEnabled = settings.islandEnabled
                 hideInFullscreen = settings.hideInFullscreen
                 IslandRuntime.manager.updateSettings(settings)
                 controller.updateSettings(settings)
+
+                if (settings.islandEnabled) {
+                    monitor.start()
+                    if (enabledChanged) {
+                        syncInitialVisibilityGuards()
+                        ServiceStartupCoordinator.requestNotificationListenerRebindIfNeeded(
+                            context = applicationContext,
+                            islandEnabled = true
+                        )
+                    }
+                } else {
+                    monitor.stop()
+                    controller.detach()
+                }
             }
         }
 
