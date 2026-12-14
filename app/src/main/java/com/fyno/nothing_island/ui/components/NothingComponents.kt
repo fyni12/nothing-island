@@ -1,0 +1,186 @@
+package com.fyno.nothing_island.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.fyno.nothing_island.ui.theme.NothingBlack
+import com.fyno.nothing_island.ui.theme.NothingRed
+
+@Composable
+fun NothingCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
+fun NothingSectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    accentDot: Boolean = false
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (accentDot) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(NothingRed)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+fun DotMatrixDivider(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.outline
+) {
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(6.dp)
+    ) {
+        val spacing = 8.dp.toPx()
+        val radius = 1.2.dp.toPx()
+        var x = radius
+        val y = size.height / 2f
+        while (x < size.width) {
+            drawCircle(color = color, radius = radius, center = Offset(x, y))
+            x += spacing
+        }
+    }
+}
+
+@Composable
+fun NothingStatusBadge(
+    label: String,
+    dotColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(dotColor)
+        )
+        Text(
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+fun IslandPreviewPill(
+    enabled: Boolean,
+    widthDp: Int,
+    heightDp: Int,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .width(widthDp.coerceIn(110, 220).dp)
+            .height(heightDp.coerceIn(30, 48).dp)
+            .clip(CircleShape)
+            .background(NothingBlack)
+            .border(
+                width = 1.dp,
+                color = if (enabled) NothingRed.copy(alpha = 0.65f) else Color(0xFF2B2B30),
+                shape = CircleShape
+            )
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Left dot-matrix pulse indicator
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (enabled) NothingRed else Color(0xFF55555C))
+                )
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF3A3A40))
+                )
+            }
+
+            // Camera punch-hole visual reference
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF161619))
+                    .border(1.dp, Color(0xFF2E2E34), CircleShape)
+            )
+
+            Text(
+                text = if (enabled) "IDLE" else "OFF",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (enabled) Color.White else Color(0xFF7A7A85)
+            )
+        }
+    }
+}
