@@ -65,7 +65,9 @@ class SystemEventsMonitor(
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            // All listened actions are protected system broadcasts; keep receiver non-exported
+            // so third-party apps cannot spoof intents.
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             context.registerReceiver(receiver, filter)
         }

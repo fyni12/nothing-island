@@ -37,21 +37,27 @@ class NothingIslandAccessibilityService : AccessibilityService() {
     private var windowController: IslandWindowController? = null
     private var systemEventsMonitor: SystemEventsMonitor? = null
     private var screenReceiverRegistered = false
+    private var isScreenOff = false
+    private var islandEnabled = true
+    private var hideInFullscreen = true
 
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    isScreenOff = true
                     IslandRuntime.manager.updateSuppression {
                         it.copy(screenOff = true, onLockScreen = isKeyguardLocked())
                     }
                 }
                 Intent.ACTION_SCREEN_ON -> {
+                    isScreenOff = false
                     IslandRuntime.manager.updateSuppression {
                         it.copy(screenOff = false, onLockScreen = isKeyguardLocked())
                     }
                 }
                 Intent.ACTION_USER_PRESENT -> {
+                    isScreenOff = false
                     IslandRuntime.manager.updateSuppression {
                         it.copy(screenOff = false, onLockScreen = false)
                     }
@@ -85,6 +91,8 @@ class NothingIslandAccessibilityService : AccessibilityService() {
         val settingsRepository = DataStoreIslandSettingsRepository(applicationContext)
         scope.launch {
             settingsRepository.settings.collectLatest { settings ->
+                islandEnabled = settings.islandEnabled
+                hideInFullscreen = settings.hideInFullscreen
                 IslandRuntime.manager.updateSettings(settings)
                 controller.updateSettings(settings)
             }
@@ -99,7 +107,8 @@ class NothingIslandAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val fullscreen = detectFullscreenFromSystemWindows()
+        if (!islandEnabled || isScreenOff) return
+        val fullscreen = if (hideInFullscreen) detectFullscreenFromSystemWindows() else false
         IslandRuntime.manager.updateSuppression {
             it.copy(
                 inFullscreen = fullscreen,
@@ -132,6 +141,7 @@ class NothingIslandAccessibilityService : AccessibilityService() {
     private fun syncInitialVisibilityGuards() {
         val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
         val screenOff = powerManager?.isInteractive == false
+        isScreenOff = screenOff
         val inLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         IslandRuntime.manager.updateSuppression {
             it.copy(

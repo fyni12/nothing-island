@@ -1,6 +1,8 @@
 package com.fyno.nothing_island.overlay.ui
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.os.PowerManager
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
@@ -76,6 +78,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -141,10 +144,14 @@ fun IslandOverlayContent(
         }
     }
 
+    val context = LocalContext.current
+    val systemPowerSave = remember(context, state.isVisible) {
+        (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+    }
     val isCalibration = event.id == CALIBRATION_GUIDE_ID
     val expanded = !isCalibration && state.displayMode == IslandDisplayMode.EXPANDED
     val speed = settings.animationSpeed.coerceIn(0.5f, 2.0f)
-    val powerSave = settings.animationStyle == AnimationStyle.MINIMAL_POWER_SAVE
+    val powerSave = settings.animationStyle == AnimationStyle.MINIMAL_POWER_SAVE || systemPowerSave
     val isLiquidGlass = settings.themeMode == AppThemeMode.LIQUID_GLASS
     val accentColor = resolveAccentColor(settings.accentColorPreset, event)
     val bgOpacity = settings.islandOpacity.coerceIn(0.60f, 1.0f)
@@ -306,7 +313,7 @@ fun IslandOverlayContent(
                 onClick = {
                     triggerHaptic()
                     if (expanded) {
-                        val openAction = event.onOpen
+                        val openAction = if (redactSensitive) null else event.onOpen
                         if (openAction != null) {
                             openAction()
                             onCollapse()
@@ -321,9 +328,11 @@ fun IslandOverlayContent(
                     if (!expanded) {
                         when (settings.compactLongPressAction) {
                             CompactLongPressAction.OPEN_APP -> {
-                                event.onOpen?.let {
-                                    triggerHaptic()
-                                    it()
+                                if (!redactSensitive) {
+                                    event.onOpen?.let {
+                                        triggerHaptic()
+                                        it()
+                                    }
                                 }
                             }
                             CompactLongPressAction.DISMISS -> {
@@ -456,9 +465,11 @@ private fun SpinningAlbumArt(
     val shouldRotate = visualStyle == MediaVisualStyle.SPINNING_VINYL && isPlaying && !powerSave
     val shape = if (visualStyle == MediaVisualStyle.STATIC_ARTWORK) RoundedCornerShape(6.dp) else CircleShape
 
-    val rotationDegrees = if (shouldRotate) {
+    // Defer reading animated rotation state to graphicsLayer so spinning artwork
+    // updates only the GPU layer transform with zero Compose recompositions per frame.
+    val rotationState = if (shouldRotate) {
         val infiniteTransition = rememberInfiniteTransition(label = "vinylSpin")
-        val angle by infiniteTransition.animateFloat(
+        infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -467,15 +478,14 @@ private fun SpinningAlbumArt(
             ),
             label = "vinylAngle"
         )
-        angle
     } else {
-        0f
+        null
     }
 
     Box(
         modifier = Modifier
             .size(size)
-            .graphicsLayer { rotationZ = rotationDegrees }
+            .graphicsLayer { rotationZ = rotationState?.value ?: 0f }
             .clip(shape)
             .background(NothingSurfaceVariantDark)
             .border(
@@ -805,7 +815,11 @@ private fun ExpandedIslandBody(
             ) {
                 if (showFooterHint) {
                     Text(
-                        text = if (event.onOpen != null) "TOCA PARA ABRIR · TOCA FUERA PARA CERRAR" else "TOCA FUERA PARA CERRAR",
+                        text = if (event.onOpen != null && !redactSensitive) {
+                            "TOCA PARA ABRIR · TOCA FUERA PARA CERRAR"
+                        } else {
+                            "TOCA FUERA PARA CERRAR"
+                        },
                         fontFamily = NothingDotFontFamily,
                         fontSize = 9.sp,
                         letterSpacing = 0.8.sp,

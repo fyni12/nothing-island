@@ -17,6 +17,7 @@ import com.fyno.nothing_island.island.IslandBadgeType
 import com.fyno.nothing_island.island.IslandEvent
 import com.fyno.nothing_island.island.IslandEventType
 import com.fyno.nothing_island.service.PendingIntentLauncher
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 100% event-driven media session observer backed by [MediaSessionManager].
@@ -37,6 +38,7 @@ class MediaSessionObserver(
         context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
 
     private val registeredCallbacks = mutableMapOf<MediaController, MediaController.Callback>()
+    private val appNameCache = ConcurrentHashMap<String, String>()
     private var isStarted = false
     private var lastSignature: String? = null
 
@@ -69,6 +71,7 @@ class MediaSessionObserver(
             isStarted = false
         }
         clearControllerCallbacks()
+        appNameCache.clear()
         if (lastSignature != null) {
             lastSignature = null
             onMediaRemoved(MEDIA_EVENT_ID)
@@ -89,8 +92,10 @@ class MediaSessionObserver(
                 }
 
                 override fun onSessionDestroyed() {
-                    val remaining = registeredCallbacks.keys.filterNot { it === controller }
-                    publishBestSession(remaining)
+                    registeredCallbacks.remove(controller)?.let { cb ->
+                        runCatching { controller.unregisterCallback(cb) }
+                    }
+                    publishBestSession(registeredCallbacks.keys.toList())
                 }
             }
             controller.registerCallback(callback, mainHandler)
@@ -110,11 +115,28 @@ class MediaSessionObserver(
             return
         }
 
-        val event = buildMediaEvent(selected)
-        val hasArt = event.artwork != null
-        val signature = "${event.sourcePackage}|${event.title}|${event.subtitle}|${event.isPlaying}|$hasArt"
+        // Compute lightweight signature BEFORE scaling album art or running pixel analysis so
+        // frequent playback progress/buffer ticks do zero bitmap work.
+        val state = selected.playbackState?.state
+        val isPlaying = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
+        val sourcePackage = selected.packageName
+        val appName = resolveAppName(sourcePackage)
+        val title = extractTitle(selected).orEmpty().ifBlank { appName }
+        val artist = extractArtist(selected).orEmpty().ifBlank { appName }
+        val rawArtwork = extractRawAlbumArt(selected)
+        val artworkKey = rawArtwork?.let { "${it.width}x${it.height}:${it.generationId}" } ?: "none"
+
+        val signature = "$sourcePackage|$title|$artist|$isPlaying|$artworkKey"
         if (signature == lastSignature) return
         lastSignature = signature
+
+        val event = buildMediaEvent(
+            controller = selected,
+            isPlaying = isPlaying,
+            title = title,
+            artist = artist,
+            rawArtwork = rawArtwork
+        )
         onMediaUpdated(event)
     }
 
@@ -133,13 +155,14 @@ class MediaSessionObserver(
         }
     }
 
-    private fun buildMediaEvent(controller: MediaController): IslandEvent {
-        val state = controller.playbackState?.state
-        val isPlaying = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
-        val appName = resolveAppName(controller.packageName)
-        val title = extractTitle(controller).orEmpty().ifBlank { appName }
-        val artist = extractArtist(controller).orEmpty().ifBlank { appName }
-        val artwork = extractAlbumArt(controller)
+    private fun buildMediaEvent(
+        controller: MediaController,
+        isPlaying: Boolean,
+        title: String,
+        artist: String,
+        rawArtwork: Bitmap?
+    ): IslandEvent {
+        val artwork = scaleAlbumArt(rawArtwork)
 
         val actions = listOf(
             IslandAction(
@@ -207,15 +230,18 @@ class MediaSessionObserver(
                 ?.takeIf { it.isNotBlank() }
     }
 
-    private fun extractAlbumArt(controller: MediaController): Bitmap? {
+    private fun extractRawAlbumArt(controller: MediaController): Bitmap? {
         val metadata = controller.metadata ?: return null
         val raw = runCatching {
             metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                 ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
                 ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         }.getOrNull() ?: return null
+        return if (raw.width > 0 && raw.height > 0) raw else null
+    }
 
-        if (raw.width <= 0 || raw.height <= 0) return null
+    private fun scaleAlbumArt(raw: Bitmap?): Bitmap? {
+        if (raw == null) return null
         if (raw.width <= ARTWORK_SIZE_PX && raw.height <= ARTWORK_SIZE_PX) return raw
         return runCatching {
             Bitmap.createScaledBitmap(raw, ARTWORK_SIZE_PX, ARTWORK_SIZE_PX, true)
@@ -260,11 +286,13 @@ class MediaSessionObserver(
     }
 
     private fun resolveAppName(packageName: String): String {
-        return runCatching {
-            val pm = context.packageManager
-            val appInfo = pm.getApplicationInfo(packageName, 0)
-            pm.getApplicationLabel(appInfo).toString()
-        }.getOrDefault(packageName)
+        return appNameCache.computeIfAbsent(packageName) { pkg ->
+            runCatching {
+                val pm = context.packageManager
+                val appInfo = pm.getApplicationInfo(pkg, 0)
+                pm.getApplicationLabel(appInfo).toString()
+            }.getOrDefault(pkg)
+        }
     }
 
     private fun openMediaApp(controller: MediaController) {
