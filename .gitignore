@@ -13,6 +13,7 @@ gradle-app.setting
 
 # Android / Signing / Artifacts
 local.properties
+app/release/
 *.apk
 *.ap_
 *.aab
