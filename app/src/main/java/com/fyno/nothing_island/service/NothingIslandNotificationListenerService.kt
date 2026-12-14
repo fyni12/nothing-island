@@ -1,9 +1,15 @@
 package com.fyno.nothing_island.service
 
 import android.app.Notification
+import android.app.Person
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -42,6 +48,7 @@ import java.util.concurrent.ConcurrentHashMap
 class NothingIslandNotificationListenerService : NotificationListenerService() {
 
     private val appNameCache = ConcurrentHashMap<String, String>()
+    private val appIconCache = ConcurrentHashMap<String, Bitmap>()
     private var mediaSessionObserver: MediaSessionObserver? = null
     private var serviceScope: CoroutineScope? = null
     @Volatile
@@ -86,6 +93,7 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
         serviceScope?.cancel()
         serviceScope = null
         appNameCache.clear()
+        appIconCache.clear()
         super.onDestroy()
     }
 
@@ -238,6 +246,8 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
             }
         }
 
+        val artwork = extractNotificationArtwork(notification, extras, sourcePackage)
+
         return NotificationRecord(
             key = sbn.key,
             packageName = sourcePackage,
@@ -254,6 +264,7 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
             chronometerCountDown = chronometerCountDown,
             hasMediaStyle = hasMediaStyle,
             postTimeMs = sbn.postTime,
+            artwork = artwork,
             actions = actions,
             onOpen = onOpen
         )
@@ -274,6 +285,134 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
                 packageManager.getApplicationLabel(appInfo).toString()
             }.getOrDefault(pkg)
         }
+    }
+
+    /**
+     * Extracts the best visual avatar for a notification in priority order:
+     * 1. Most recent MessagingStyle sender Person icon (WhatsApp, Telegram, Messages, Instagram…)
+     * 2. EXTRA_PEOPLE_LIST Person icon (API 28+)
+     * 3. Notification largeIcon (contact avatar / sender photo)
+     * 4. Cached app launcher icon fallback
+     *
+     * Every bitmap is downscaled to [MAX_AVATAR_PX] to keep memory usage tiny.
+     */
+    private fun extractNotificationArtwork(
+        notification: Notification,
+        extras: Bundle,
+        sourcePackage: String
+    ): Bitmap? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            extractMessagingPersonIcon(extras)?.let { icon ->
+                loadIconAsBitmap(icon)?.let { return it }
+            }
+            extractPeopleListIcon(extras)?.let { icon ->
+                loadIconAsBitmap(icon)?.let { return it }
+            }
+        }
+
+        notification.getLargeIcon()?.let { icon ->
+            loadIconAsBitmap(icon)?.let { return it }
+        }
+
+        extractLegacyLargeIconBitmap(extras)?.let { return it }
+
+        return resolveAppIconBitmap(sourcePackage)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractMessagingPersonIcon(extras: Bundle): Icon? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        val messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES) ?: return null
+        for (i in messages.lastIndex downTo 0) {
+            val bundle = messages[i] as? Bundle ?: continue
+            val person = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                bundle.getParcelable("sender_person", Person::class.java)
+            } else {
+                bundle.getParcelable("sender_person") as? Person
+            }
+            val icon = person?.icon
+            if (icon != null) return icon
+        }
+        return null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractPeopleListIcon(extras: Bundle): Icon? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        val people = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            extras.getParcelableArrayList(Notification.EXTRA_PEOPLE_LIST, Person::class.java)
+        } else {
+            extras.getParcelableArrayList<Person>(Notification.EXTRA_PEOPLE_LIST)
+        } ?: return null
+        return people.firstNotNullOfOrNull { it?.icon }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractLegacyLargeIconBitmap(extras: Bundle): Bitmap? {
+        val raw = extras.get(Notification.EXTRA_LARGE_ICON)
+            ?: extras.get(Notification.EXTRA_LARGE_ICON_BIG)
+            ?: return null
+        return when (raw) {
+            is Icon -> loadIconAsBitmap(raw)
+            is Bitmap -> downscaleBitmap(raw)
+            else -> null
+        }
+    }
+
+    private fun loadIconAsBitmap(icon: Icon): Bitmap? {
+        val drawable = runCatching { icon.loadDrawable(applicationContext) }.getOrNull() ?: return null
+        return drawableToBoundedBitmap(drawable)
+    }
+
+    private fun resolveAppIconBitmap(targetPackage: String): Bitmap? {
+        appIconCache[targetPackage]?.let { cached ->
+            if (!cached.isRecycled) return cached
+            appIconCache.remove(targetPackage)
+        }
+        val drawable = runCatching { packageManager.getApplicationIcon(targetPackage) }.getOrNull()
+            ?: return null
+        val bitmap = drawableToBoundedBitmap(drawable) ?: return null
+        if (appIconCache.size >= MAX_APP_ICON_CACHE_SIZE) {
+            appIconCache.clear()
+        }
+        appIconCache[targetPackage] = bitmap
+        return bitmap
+    }
+
+    private fun drawableToBoundedBitmap(drawable: Drawable): Bitmap? = runCatching {
+        if (drawable is BitmapDrawable) {
+            val bmp = drawable.bitmap
+            if (bmp != null && !bmp.isRecycled && bmp.width > 0 && bmp.height > 0) {
+                return@runCatching downscaleBitmap(bmp)
+            }
+        }
+        val rawW = drawable.intrinsicWidth.takeIf { it > 0 } ?: MAX_AVATAR_PX
+        val rawH = drawable.intrinsicHeight.takeIf { it > 0 } ?: MAX_AVATAR_PX
+        val scale = minOf(1f, MAX_AVATAR_PX.toFloat() / maxOf(rawW, rawH).toFloat())
+        val targetW = (rawW * scale).toInt().coerceIn(1, MAX_AVATAR_PX)
+        val targetH = (rawH * scale).toInt().coerceIn(1, MAX_AVATAR_PX)
+        val bitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, targetW, targetH)
+        drawable.draw(canvas)
+        bitmap
+    }.getOrNull()
+
+    private fun downscaleBitmap(source: Bitmap): Bitmap? = runCatching {
+        if (source.isRecycled || source.width <= 0 || source.height <= 0) return@runCatching null
+        val maxDim = maxOf(source.width, source.height)
+        if (maxDim <= MAX_AVATAR_PX) {
+            return@runCatching source.copy(Bitmap.Config.ARGB_8888, false)
+        }
+        val scale = MAX_AVATAR_PX.toFloat() / maxDim.toFloat()
+        val targetW = (source.width * scale).toInt().coerceAtLeast(1)
+        val targetH = (source.height * scale).toInt().coerceAtLeast(1)
+        Bitmap.createScaledBitmap(source, targetW, targetH, true)
+    }.getOrNull()
+
+    private companion object {
+        const val MAX_AVATAR_PX = 96
+        const val MAX_APP_ICON_CACHE_SIZE = 48
     }
 
     private fun openPackageLauncher(targetPackage: String) {

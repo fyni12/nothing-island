@@ -452,7 +452,8 @@ fun IslandOverlayContent(
                     textSecondary = islandTextSecondary,
                     mediaVisualStyle = settings.mediaVisualStyle,
                     showMediaVisualizer = settings.showMediaVisualizer,
-                    rightIndicator = settings.compactRightIndicator
+                    rightIndicator = settings.compactRightIndicator,
+                    redactSensitive = redactSensitive
                 )
             }
         }
@@ -613,7 +614,8 @@ private fun CompactIslandBody(
     textSecondary: Color,
     mediaVisualStyle: MediaVisualStyle,
     showMediaVisualizer: Boolean,
-    rightIndicator: CompactRightIndicator
+    rightIndicator: CompactRightIndicator,
+    redactSensitive: Boolean
 ) {
     val liveChrono = rememberLiveChronometerText(event)
     val timerDisplayText = liveChrono ?: event.compactLabel.takeIf {
@@ -637,6 +639,19 @@ private fun CompactIslandBody(
                     powerSave = powerSave,
                     accentColor = accentColor,
                     visualStyle = mediaVisualStyle
+                )
+            } else if (!redactSensitive &&
+                (event.type == IslandEventType.NOTIFICATION || event.type == IslandEventType.CALL) &&
+                event.artwork is Bitmap
+            ) {
+                NotificationAvatar(
+                    event = event,
+                    redactSensitive = false,
+                    size = iconSize,
+                    chipSurface = Color.Transparent,
+                    borderColor = accentColor.copy(alpha = 0.45f),
+                    accentColor = accentColor,
+                    textPrimary = textPrimary
                 )
             } else {
                 Icon(
@@ -739,6 +754,46 @@ private fun CompactIslandBody(
 }
 
 @Composable
+private fun NotificationAvatar(
+    event: IslandEvent,
+    redactSensitive: Boolean,
+    size: Dp,
+    chipSurface: Color,
+    borderColor: Color,
+    accentColor: Color,
+    textPrimary: Color,
+    iconTint: Color = tintForBadge(event, accentColor, textPrimary)
+) {
+    val bitmap = if (redactSensitive) null else event.artwork as? Bitmap
+    val imageBitmap = remember(bitmap) { bitmap?.takeIf { !it.isRecycled }?.asImageBitmap() }
+
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(chipSurface)
+            .border(1.dp, borderColor, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        if (imageBitmap != null) {
+            Image(
+                bitmap = imageBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(
+                imageVector = iconForBadge(event.badge),
+                contentDescription = null,
+                modifier = Modifier.size(size * 0.5f),
+                tint = iconTint
+            )
+        }
+    }
+}
+
+@Composable
 private fun PeekIslandBody(
     event: IslandEvent,
     accentColor: Color,
@@ -764,21 +819,16 @@ private fun PeekIslandBody(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(chipSurface)
-                .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = iconForBadge(event.badge),
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = accentColor
-            )
-        }
+        NotificationAvatar(
+            event = event,
+            redactSensitive = redactSensitive,
+            size = 36.dp,
+            chipSurface = chipSurface,
+            borderColor = accentColor.copy(alpha = 0.45f),
+            accentColor = accentColor,
+            textPrimary = textPrimary,
+            iconTint = accentColor
+        )
 
         Column(
             modifier = Modifier.weight(1f),
@@ -881,20 +931,15 @@ private fun ExpandedIslandBody(
                         visualStyle = mediaVisualStyle
                     )
                 } else {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(chipSurface),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = iconForBadge(event.badge),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = tintForBadge(event, accentColor, textPrimary)
-                        )
-                    }
+                    NotificationAvatar(
+                        event = event,
+                        redactSensitive = redactSensitive,
+                        size = 38.dp,
+                        chipSurface = chipSurface,
+                        borderColor = borderColor.copy(alpha = 0.65f),
+                        accentColor = accentColor,
+                        textPrimary = textPrimary
+                    )
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
