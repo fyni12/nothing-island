@@ -37,7 +37,11 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -58,6 +62,13 @@ import com.fyno.nothing_island.ui.theme.NothingAmberWarn
 import com.fyno.nothing_island.ui.theme.NothingGreenOk
 import com.fyno.nothing_island.ui.theme.NothingRed
 
+private enum class ConfiguratorTab(val label: String) {
+    HOME("INICIO"),
+    DESIGN("DISEÑO"),
+    ENGINE("MOTOR"),
+    APPS("APPS")
+}
+
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
@@ -66,6 +77,13 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var selectedTab by rememberSaveable { mutableStateOf(ConfiguratorTab.HOME) }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == ConfiguratorTab.APPS) {
+            viewModel.loadInstalledAppsIfNeeded()
+        }
+    }
 
     val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -102,54 +120,96 @@ fun HomeScreen(
             }
 
             item {
-                IslandStatusHeroCard(
-                    enabled = uiState.settings.islandEnabled,
-                    accessibilityReady = uiState.permissions.accessibilityEnabled,
-                    corePermissionsReady = uiState.permissions.corePermissionsReady,
-                    activeOverlayTitle = uiState.activeOverlayTitle,
-                    pillWidthDp = uiState.settings.pillWidthDp,
-                    pillHeightDp = uiState.settings.pillHeightDp,
-                    onToggleEnabled = viewModel::setIslandEnabled,
-                    onTestNotification = viewModel::triggerSampleNotification,
-                    onTestMedia = viewModel::triggerSampleMedia,
-                    onClearPreview = viewModel::clearPreviewIsland
+                ConfiguratorTabBar(
+                    selectedTab = selectedTab,
+                    onSelectTab = { selectedTab = it }
                 )
             }
 
-            item {
-                PermissionsCard(
-                    accessibilityEnabled = uiState.permissions.accessibilityEnabled,
-                    notificationListenerEnabled = uiState.permissions.notificationListenerEnabled,
-                    bluetoothGranted = uiState.permissions.bluetoothConnectGranted,
-                    onOpenAccessibility = {
-                        context.startActivity(PermissionStatusChecker.accessibilitySettingsIntent())
-                    },
-                    onOpenNotificationAccess = {
-                        context.startActivity(PermissionStatusChecker.notificationListenerSettingsIntent())
-                    },
-                    onRequestBluetooth = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
-                        }
+            when (selectedTab) {
+                ConfiguratorTab.HOME -> {
+                    item {
+                        IslandStatusHeroCard(
+                            enabled = uiState.settings.islandEnabled,
+                            accessibilityReady = uiState.permissions.accessibilityEnabled,
+                            corePermissionsReady = uiState.permissions.corePermissionsReady,
+                            activeOverlayTitle = uiState.activeOverlayTitle,
+                            pillWidthDp = uiState.settings.pillWidthDp,
+                            pillHeightDp = uiState.settings.pillHeightDp,
+                            onToggleEnabled = viewModel::setIslandEnabled,
+                            onTestNotification = viewModel::triggerSampleNotification,
+                            onTestMedia = viewModel::triggerSampleMedia,
+                            onTestCharging = viewModel::triggerSampleCharging,
+                            onClearPreview = viewModel::clearPreviewIsland
+                        )
                     }
-                )
-            }
 
-            item {
-                ModulesQuickCard(
-                    notifications = uiState.settings.notificationsEnabled,
-                    media = uiState.settings.mediaEnabled,
-                    charging = uiState.settings.chargingEnabled,
-                    audioDevices = uiState.settings.audioDevicesEnabled,
-                    ringerMode = uiState.settings.ringerModeEnabled,
-                    calls = uiState.settings.callsEnabled,
-                    timers = uiState.settings.timersEnabled,
-                    onToggle = viewModel::toggleModule
-                )
-            }
+                    item {
+                        PermissionsCard(
+                            accessibilityEnabled = uiState.permissions.accessibilityEnabled,
+                            notificationListenerEnabled = uiState.permissions.notificationListenerEnabled,
+                            bluetoothGranted = uiState.permissions.bluetoothConnectGranted,
+                            onOpenAccessibility = {
+                                context.startActivity(PermissionStatusChecker.accessibilitySettingsIntent())
+                            },
+                            onOpenNotificationAccess = {
+                                context.startActivity(PermissionStatusChecker.notificationListenerSettingsIntent())
+                            },
+                            onRequestBluetooth = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                                }
+                            }
+                        )
+                    }
 
-            item {
-                ArchitecturePillarsFooter()
+                    item {
+                        ModulesQuickCard(
+                            notifications = uiState.settings.notificationsEnabled,
+                            media = uiState.settings.mediaEnabled,
+                            charging = uiState.settings.chargingEnabled,
+                            audioDevices = uiState.settings.audioDevicesEnabled,
+                            ringerMode = uiState.settings.ringerModeEnabled,
+                            calls = uiState.settings.callsEnabled,
+                            timers = uiState.settings.timersEnabled,
+                            onToggle = viewModel::toggleModule
+                        )
+                    }
+
+                    item {
+                        ArchitecturePillarsFooter()
+                    }
+                }
+
+                ConfiguratorTab.DESIGN -> {
+                    geometryConfiguratorItems(
+                        settings = uiState.settings,
+                        onUpdateGeometry = viewModel::updateGeometry,
+                        onResetGeometry = viewModel::resetGeometry
+                    )
+                }
+
+                ConfiguratorTab.ENGINE -> {
+                    behaviorConfiguratorItems(
+                        settings = uiState.settings,
+                        onAnimationStyleSelected = viewModel::setAnimationStyle,
+                        onAnimationSpeedChanged = viewModel::setAnimationSpeed,
+                        onUpdateTimeouts = viewModel::updateTimeouts,
+                        onUpdateVisibilityGuards = viewModel::updateVisibilityGuards,
+                        onResetAll = viewModel::resetToDefaults
+                    )
+                }
+
+                ConfiguratorTab.APPS -> {
+                    ignoredAppsConfiguratorItems(
+                        apps = uiState.installedApps,
+                        ignoredPackages = uiState.settings.ignoredPackages,
+                        loading = uiState.appsLoading,
+                        searchQuery = uiState.appSearchQuery,
+                        onSearchQueryChange = viewModel::setAppSearchQuery,
+                        onTogglePackageIgnored = viewModel::setPackageIgnored
+                    )
+                }
             }
         }
     }
@@ -227,6 +287,49 @@ private fun HeaderSection(
 }
 
 @Composable
+private fun ConfiguratorTabBar(
+    selectedTab: ConfiguratorTab,
+    onSelectTab: (ConfiguratorTab) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        ConfiguratorTab.entries.forEach { tab ->
+            val selected = tab == selectedTab
+            if (selected) {
+                Button(
+                    onClick = { onSelectTab(tab) },
+                    modifier = Modifier.weight(1f),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.onBackground,
+                        contentColor = MaterialTheme.colorScheme.background
+                    )
+                ) {
+                    Text(text = tab.label, style = MaterialTheme.typography.labelSmall)
+                }
+            } else {
+                OutlinedButton(
+                    onClick = { onSelectTab(tab) },
+                    modifier = Modifier.weight(1f),
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun IslandStatusHeroCard(
     enabled: Boolean,
     accessibilityReady: Boolean,
@@ -237,6 +340,7 @@ private fun IslandStatusHeroCard(
     onToggleEnabled: (Boolean) -> Unit,
     onTestNotification: () -> Unit,
     onTestMedia: () -> Unit,
+    onTestCharging: () -> Unit,
     onClearPreview: () -> Unit
 ) {
     NothingCard {
@@ -301,10 +405,10 @@ private fun IslandStatusHeroCard(
                         modifier = Modifier.weight(1f),
                         shape = CircleShape,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = "PROBAR AVISO",
+                            text = "AVISO",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -314,10 +418,23 @@ private fun IslandStatusHeroCard(
                         modifier = Modifier.weight(1f),
                         shape = CircleShape,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = "PROBAR MÚSICA",
+                            text = "MÚSICA",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onTestCharging,
+                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "CARGA",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
