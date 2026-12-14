@@ -89,7 +89,7 @@ fun LazyListScope.geometryConfiguratorItems(
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "Ajusta X e Y hasta que el punto azul superior quede completamente oculto detrás de tu cámara frontal.",
+                text = "Ajusta X e Y hasta que el halo azul sobresalga de forma uniforme alrededor de tu cámara frontal.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

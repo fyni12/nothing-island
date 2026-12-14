@@ -260,7 +260,7 @@ fun IslandOverlayContent(
 
         Box(modifier = baseModifier) {
             if (isCalibration) {
-                CalibrationBlueDotBody()
+                CalibrationBlueDotBody(pillHeightDp = compactHeight)
             } else if (expanded) {
                 Box(
                     modifier = Modifier
@@ -291,10 +291,13 @@ fun IslandOverlayContent(
 
 /**
  * Blue-dot alignment target for real-world camera punch-hole calibration:
- * when the blue dot is completely hidden behind the physical camera lens, the island is centered.
+ * oversized relative to the physical camera cutout so a bright blue halo peeks out
+ * evenly all around the lens once the island is centered.
  */
 @Composable
-private fun CalibrationBlueDotBody() {
+private fun CalibrationBlueDotBody(pillHeightDp: Dp) {
+    val targetDiameter = (pillHeightDp - 4.dp).coerceIn(24.dp, 34.dp)
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
@@ -303,24 +306,24 @@ private fun CalibrationBlueDotBody() {
             val cx = size.width / 2f
             val cy = size.height / 2f
             drawLine(
-                color = CalibrationBlue.copy(alpha = 0.55f),
+                color = CalibrationBlue.copy(alpha = 0.72f),
                 start = Offset(cx, 0f),
                 end = Offset(cx, size.height),
-                strokeWidth = 1.dp.toPx()
+                strokeWidth = 1.5.dp.toPx()
             )
             drawLine(
-                color = CalibrationBlue.copy(alpha = 0.55f),
+                color = CalibrationBlue.copy(alpha = 0.72f),
                 start = Offset(0f, cy),
                 end = Offset(size.width, cy),
-                strokeWidth = 1.dp.toPx()
+                strokeWidth = 1.5.dp.toPx()
             )
         }
         Box(
             modifier = Modifier
-                .size(16.dp)
+                .size(targetDiameter)
                 .clip(CircleShape)
                 .background(CalibrationBlueCore)
-                .border(2.dp, CalibrationBlue, CircleShape)
+                .border(2.5.dp, CalibrationBlue, CircleShape)
         )
     }
 }
