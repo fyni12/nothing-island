@@ -55,6 +55,7 @@ data class IslandEvent(
     val isPersistent: Boolean = false,
     val isPlaying: Boolean = false,
     val artwork: Any? = null,
+    val accentColorArgb: Int? = null,
     val chronometerBaseMs: Long? = null,
     val chronometerCountDown: Boolean = false,
     val sourcePackage: String? = null,

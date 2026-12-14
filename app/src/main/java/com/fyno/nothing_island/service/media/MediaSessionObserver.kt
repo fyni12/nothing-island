@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -180,6 +181,7 @@ class MediaSessionObserver(
             isPersistent = true,
             isPlaying = isPlaying,
             artwork = artwork,
+            accentColorArgb = artwork?.let(::extractAccentColor),
             sourcePackage = controller.packageName,
             timestampMs = System.currentTimeMillis(),
             actions = actions,
@@ -218,6 +220,43 @@ class MediaSessionObserver(
         return runCatching {
             Bitmap.createScaledBitmap(raw, ARTWORK_SIZE_PX, ARTWORK_SIZE_PX, true)
         }.getOrNull() ?: raw
+    }
+
+    /**
+     * Fast, zero-dependency vibrant accent color sampler on the 96x96 artwork bitmap.
+     * Picks the highest-saturation readable color so DYNAMIC_ARTWORK looks crisp on OLED black.
+     */
+    private fun extractAccentColor(bitmap: Bitmap): Int? {
+        return runCatching {
+            val step = 6
+            val hsv = FloatArray(3)
+            var bestColor: Int? = null
+            var bestScore = 0f
+            var y = 0
+            while (y < bitmap.height) {
+                var x = 0
+                while (x < bitmap.width) {
+                    val pixel = bitmap.getPixel(x, y)
+                    if (AndroidColor.alpha(pixel) >= 200) {
+                        AndroidColor.colorToHSV(pixel, hsv)
+                        val sat = hsv[1]
+                        val value = hsv[2]
+                        if (value in 0.35f..0.98f && sat >= 0.25f) {
+                            val score = sat * 0.7f + value * 0.3f
+                            if (score > bestScore) {
+                                bestScore = score
+                                // Boost brightness slightly so it pops cleanly on OLED black.
+                                hsv[2] = value.coerceAtLeast(0.75f)
+                                bestColor = AndroidColor.HSVToColor(hsv)
+                            }
+                        }
+                    }
+                    x += step
+                }
+                y += step
+            }
+            bestColor
+        }.getOrNull()
     }
 
     private fun resolveAppName(packageName: String): String {
