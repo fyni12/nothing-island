@@ -196,6 +196,51 @@ class NotificationEventMapperTest {
     }
 
     @Test
+    fun mapsGoogleClockCustomRemoteViewsNotificationWithEmptyExtras() {
+        val record = NotificationRecord(
+            key = "0|clock|11",
+            packageName = "com.google.android.deskclock",
+            appName = "Reloj",
+            title = "",
+            text = "",
+            isOngoing = true,
+            isClearable = false,
+            usesChronometer = false,
+            actions = listOf(NotificationActionRecord("Pausar") {})
+        )
+
+        val event = NotificationEventMapper.map(record, selfPackage)
+
+        assertNotNull(event)
+        assertEquals(IslandEventType.TIMER, event!!.type)
+        assertEquals("Reloj", event.title)
+        assertTrue(event.isPersistent)
+    }
+
+    @Test
+    fun pausesLiveChronometerTickWhenResumeActionPresent() {
+        val record = NotificationRecord(
+            key = "0|clock|12",
+            packageName = "com.google.android.deskclock",
+            appName = "Reloj",
+            title = "Cronómetro",
+            text = "00:18",
+            isOngoing = true,
+            isClearable = false,
+            usesChronometer = true,
+            chronometerBaseMs = 100_000L,
+            actions = listOf(NotificationActionRecord("Reanudar") {})
+        )
+
+        val event = NotificationEventMapper.map(record, selfPackage)
+
+        assertNotNull(event)
+        assertEquals(IslandEventType.TIMER, event!!.type)
+        assertEquals(null, event.chronometerBaseMs)
+        assertEquals("00:18", event.compactLabel)
+    }
+
+    @Test
     fun chronometerFormatterFormatsStopwatchAndCountdown() {
         assertEquals("00:45", ChronometerFormatter.format(nowMs = 145_000L, baseMs = 100_000L, countDown = false))
         assertEquals("1:02:05", ChronometerFormatter.format(nowMs = 3_725_000L, baseMs = 0L, countDown = false))

@@ -1,28 +1,22 @@
 package com.fyno.nothing_island.ui.home
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -47,12 +41,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.fyno.nothing_island.data.model.AccentColorPreset
 import com.fyno.nothing_island.data.model.AnimationStyle
+import com.fyno.nothing_island.data.model.CompactLongPressAction
+import com.fyno.nothing_island.data.model.CompactRightIndicator
 import com.fyno.nothing_island.data.model.CutoutAlignment
+import com.fyno.nothing_island.data.model.HorizontalSwipeAction
+import com.fyno.nothing_island.data.model.IslandBorderStyle
 import com.fyno.nothing_island.data.model.IslandSettings
+import com.fyno.nothing_island.data.model.MediaVisualStyle
 import com.fyno.nothing_island.system.InstalledAppInfo
 import com.fyno.nothing_island.ui.components.DotMatrixDivider
-import com.fyno.nothing_island.ui.components.IslandPreviewPill
 import com.fyno.nothing_island.ui.components.NothingCard
 import com.fyno.nothing_island.ui.components.NothingSectionHeader
 import com.fyno.nothing_island.ui.components.NothingStatusBadge
@@ -73,6 +72,15 @@ fun LazyListScope.geometryConfiguratorItems(
         pillHeightDp: Int?,
         cutoutAlignment: CutoutAlignment?
     ) -> Unit,
+    onUpdateAppearance: (
+        accentColorPreset: AccentColorPreset?,
+        borderStyle: IslandBorderStyle?,
+        expandedCornerRadiusDp: Int?,
+        islandOpacity: Float?,
+        mediaVisualStyle: MediaVisualStyle?,
+        showMediaVisualizer: Boolean?
+    ) -> Unit,
+    onUpdateCompactIndicator: (CompactRightIndicator) -> Unit,
     onResetGeometry: () -> Unit
 ) {
     item {
@@ -83,142 +91,43 @@ fun LazyListScope.geometryConfiguratorItems(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 NothingSectionHeader(
-                    title = "Guía de Posición Real",
+                    title = "Calibración con Punto Azul",
                     modifier = Modifier.weight(1f),
                     accentDot = true
                 )
                 NothingStatusBadge(
                     label = "${settings.pillWidthDp}×${settings.pillHeightDp}",
-                    dotColor = NothingRed
+                    dotColor = Color(0xFF0EA5E9)
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Blueprint calibration box with grid, punch-hole marker, and live X/Y guide lines
-            val previewAlignment = when (settings.cutoutAlignment) {
-                CutoutAlignment.LEFT -> Alignment.TopStart
-                CutoutAlignment.CENTER -> Alignment.TopCenter
-                CutoutAlignment.RIGHT -> Alignment.TopEnd
-            }
-            val gridColor = MaterialTheme.colorScheme.outline
-            val scaledOffsetX = (settings.offsetXdp / 2.5f).coerceIn(-64f, 64f)
-            val scaledOffsetY = (settings.offsetYdp * 0.75f).coerceIn(0f, 68f)
+            Text(
+                text = "Ajusta X e Y hasta que el halo azul sobresalga de forma uniforme alrededor de tu cámara frontal.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(136.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val step = 16.dp.toPx()
-                    var gx = step
-                    while (gx < size.width) {
-                        var gy = step
-                        while (gy < size.height) {
-                            drawCircle(
-                                color = gridColor.copy(alpha = 0.45f),
-                                radius = 1.dp.toPx(),
-                                center = Offset(gx, gy)
-                            )
-                            gy += step
-                        }
-                        gx += step
-                    }
-
-                    val anchorX = when (settings.cutoutAlignment) {
-                        CutoutAlignment.LEFT -> 28.dp.toPx()
-                        CutoutAlignment.CENTER -> size.width / 2f
-                        CutoutAlignment.RIGHT -> size.width - 28.dp.toPx()
-                    }
-                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
-
-                    // Vertical reference axis for selected alignment
-                    drawLine(
-                        color = gridColor,
-                        start = Offset(anchorX, 0f),
-                        end = Offset(anchorX, size.height),
-                        strokeWidth = 1.dp.toPx(),
-                        pathEffect = dashEffect
-                    )
-
-                    // Camera punch-hole reference marker at top bezel
-                    val cameraY = 14.dp.toPx()
-                    drawCircle(
-                        color = Color(0xFF0A0A0C),
-                        radius = 6.dp.toPx(),
-                        center = Offset(anchorX, cameraY)
-                    )
-                    drawCircle(
-                        color = gridColor,
-                        radius = 6.dp.toPx(),
-                        center = Offset(anchorX, cameraY),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
-                    )
-
-                    // Red live offset guide vectors (Y from top bezel, X from anchor)
-                    val targetY = 8.dp.toPx() + scaledOffsetY.dp.toPx()
-                    val targetX = (anchorX + scaledOffsetX.dp.toPx()).coerceIn(12f, size.width - 12f)
-                    if (targetY > 2f) {
-                        drawLine(
-                            color = NothingRed.copy(alpha = 0.85f),
-                            start = Offset(anchorX, 0f),
-                            end = Offset(anchorX, targetY),
-                            strokeWidth = 1.5.dp.toPx()
-                        )
-                    }
-                    if (kotlin.math.abs(targetX - anchorX) > 2f) {
-                        drawLine(
-                            color = NothingRed.copy(alpha = 0.85f),
-                            start = Offset(anchorX, targetY),
-                            end = Offset(targetX, targetY),
-                            strokeWidth = 1.5.dp.toPx()
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    contentAlignment = previewAlignment
-                ) {
-                    IslandPreviewPill(
-                        enabled = settings.islandEnabled,
-                        widthDp = settings.pillWidthDp,
-                        heightDp = settings.pillHeightDp,
-                        modifier = Modifier.offset(
-                            x = scaledOffsetX.dp,
-                            y = scaledOffsetY.dp
-                        )
-                    )
-                }
-
-                // Bottom-right live coordinate badge
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
-                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "X ${if (settings.offsetXdp >= 0) "+" else ""}${settings.offsetXdp}dp",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NothingRed
-                    )
-                    Text(
-                        text = "Y ${settings.offsetYdp}dp",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                NothingStatusBadge(
+                    label = "X ${if (settings.offsetXdp >= 0) "+" else ""}${settings.offsetXdp}DP",
+                    dotColor = NothingRed
+                )
+                NothingStatusBadge(
+                    label = "Y ${settings.offsetYdp}DP",
+                    dotColor = Color(0xFF0EA5E9)
+                )
+                NothingStatusBadge(
+                    label = settings.cutoutAlignment.name,
+                    dotColor = NothingGreenOk
+                )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -227,14 +136,14 @@ fun LazyListScope.geometryConfiguratorItems(
 
             if (accessibilityReady && settings.islandEnabled) {
                 NothingSettingToggleRow(
-                    title = "Mostrar guía real arriba",
-                    description = "Mantiene la isla visible en tu pantalla mientras mueves los controles para clavarla sobre la cámara.",
+                    title = "Mostrar punto azul en cámara",
+                    description = "Dibuja una mira con punto azul central en la barra de estado para centrarla con precisión.",
                     checked = positionGuideActive,
                     onCheckedChange = onTogglePositionGuide
                 )
             } else {
                 Text(
-                    text = "Activa el Servicio de Accesibilidad en la pestaña INICIO para ver la guía real en vivo sobre tu cámara.",
+                    text = "Activa el Servicio de Accesibilidad en la pestaña INICIO para usar la calibración con punto azul.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -324,10 +233,171 @@ fun LazyListScope.geometryConfiguratorItems(
                 )
                 Spacer(modifier = Modifier.size(6.dp))
                 Text(
-                    text = "RESTABLECER GEOMETRÍA",
+                    text = "RESTABLECER (NOTHING 2A)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+            }
+        }
+    }
+
+    item {
+        NothingCard {
+            NothingSectionHeader(title = "Estética de la Isla", accentDot = true)
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "COLOR DE ACENTO",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            val accentRows = AccentColorPreset.entries.chunked(3)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                accentRows.forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowItems.forEach { preset ->
+                            val (label, swatch) = when (preset) {
+                                AccentColorPreset.NOTHING_RED -> "ROJO" to NothingRed
+                                AccentColorPreset.PURE_WHITE -> "BLANCO" to Color(0xFFF5F5F5)
+                                AccentColorPreset.ELECTRIC_BLUE -> "AZUL" to Color(0xFF0EA5E9)
+                                AccentColorPreset.MATRIX_GREEN -> "VERDE" to Color(0xFF22C55E)
+                                AccentColorPreset.AMBER -> "ÁMBAR" to Color(0xFFF59E0B)
+                                AccentColorPreset.DYNAMIC_ARTWORK -> "ÁLBUM" to Color(0xFFA855F7)
+                            }
+                            OptionPillButton(
+                                label = label,
+                                selected = settings.accentColorPreset == preset,
+                                leadingDotColor = swatch,
+                                onClick = { onUpdateAppearance(preset, null, null, null, null, null) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            DotMatrixDivider()
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "BORDE DE CÁPSULA",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IslandBorderStyle.entries.forEach { style ->
+                    val label = when (style) {
+                        IslandBorderStyle.SUBTLE -> "SUTIL"
+                        IslandBorderStyle.ACCENT_GLOW -> "GLOW"
+                        IslandBorderStyle.NONE -> "NINGUNO"
+                    }
+                    OptionPillButton(
+                        label = label,
+                        selected = settings.borderStyle == style,
+                        onClick = { onUpdateAppearance(null, style, null, null, null, null) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            NothingSliderRow(
+                title = "Redondeo al expandir",
+                valueLabel = "${settings.expandedCornerRadiusDp} dp",
+                value = settings.expandedCornerRadiusDp.toFloat(),
+                valueRange = 14f..36f,
+                onValueChange = { onUpdateAppearance(null, null, it.roundToInt(), null, null, null) }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            NothingSliderRow(
+                title = "Opacidad del fondo",
+                valueLabel = "${(settings.islandOpacity * 100).roundToInt()}%",
+                value = settings.islandOpacity,
+                valueRange = 0.60f..1.0f,
+                onValueChange = { raw ->
+                    val snapped = (raw * 20f).roundToInt() / 20f
+                    onUpdateAppearance(null, null, null, snapped, null, null)
+                }
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+            DotMatrixDivider()
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "ESTILO DE MÚSICA",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MediaVisualStyle.entries.forEach { style ->
+                    val label = when (style) {
+                        MediaVisualStyle.SPINNING_VINYL -> "VINILO"
+                        MediaVisualStyle.STATIC_ARTWORK -> "PORTADA"
+                        MediaVisualStyle.MINIMAL_ICON -> "ICONO"
+                    }
+                    OptionPillButton(
+                        label = label,
+                        selected = settings.mediaVisualStyle == style,
+                        onClick = { onUpdateAppearance(null, null, null, null, style, null) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            NothingSettingToggleRow(
+                title = "Barras de ecualizador",
+                description = "Muestra las barras de audio a la derecha al reproducir música.",
+                checked = settings.showMediaVisualizer,
+                onCheckedChange = { onUpdateAppearance(null, null, null, null, null, it) }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+            DotMatrixDivider()
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "INDICADOR DERECHO (COMPACTO)",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CompactRightIndicator.entries.forEach { indicator ->
+                    val label = when (indicator) {
+                        CompactRightIndicator.AUTO -> "AUTO"
+                        CompactRightIndicator.DOT_ONLY -> "PUNTO"
+                        CompactRightIndicator.CLEAN -> "LIMPIO"
+                    }
+                    OptionPillButton(
+                        label = label,
+                        selected = settings.compactRightIndicator == indicator,
+                        onClick = { onUpdateCompactIndicator(indicator) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -337,6 +407,13 @@ fun LazyListScope.behaviorConfiguratorItems(
     settings: IslandSettings,
     onAnimationStyleSelected: (AnimationStyle) -> Unit,
     onAnimationSpeedChanged: (Float) -> Unit,
+    onUpdateInteractions: (
+        collapseOnOutsideTouch: Boolean?,
+        hapticFeedbackEnabled: Boolean?,
+        compactLongPressAction: CompactLongPressAction?,
+        horizontalSwipeAction: HorizontalSwipeAction?,
+        expandedAutoCollapseSec: Int?
+    ) -> Unit,
     onUpdateTimeouts: (
         notificationAutoHideSec: Int?,
         systemEventAutoHideSec: Int?,
@@ -348,8 +425,103 @@ fun LazyListScope.behaviorConfiguratorItems(
         hideInLandscape: Boolean?,
         hideOnLockScreen: Boolean?
     ) -> Unit,
+    onHideSensitiveOnLockScreenChanged: (Boolean) -> Unit,
     onResetAll: () -> Unit
 ) {
+    item {
+        NothingCard {
+            NothingSectionHeader(title = "Gestos e Interacción", accentDot = true)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            NothingSettingToggleRow(
+                title = "Tocar fuera para cerrar",
+                description = "Colapsa automáticamente la isla al pulsar en cualquier punto fuera de ella.",
+                checked = settings.collapseOnOutsideTouch,
+                onCheckedChange = { onUpdateInteractions(it, null, null, null, null) }
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+            DotMatrixDivider()
+            Spacer(modifier = Modifier.height(6.dp))
+
+            NothingSettingToggleRow(
+                title = "Vibración háptica",
+                description = "Respuesta táctil sutil al expandir, colapsar o descartar eventos.",
+                checked = settings.hapticFeedbackEnabled,
+                onCheckedChange = { onUpdateInteractions(null, it, null, null, null) }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+            DotMatrixDivider()
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "PULSACIÓN LARGA (MODO COMPACTO)",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CompactLongPressAction.entries.forEach { action ->
+                    val label = when (action) {
+                        CompactLongPressAction.OPEN_APP -> "ABRIR APP"
+                        CompactLongPressAction.DISMISS -> "DESCARTAR"
+                        CompactLongPressAction.NONE -> "NADA"
+                    }
+                    OptionPillButton(
+                        label = label,
+                        selected = settings.compactLongPressAction == action,
+                        onClick = { onUpdateInteractions(null, null, action, null, null) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "GESTO SWIPE HORIZONTAL",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                HorizontalSwipeAction.entries.forEach { swipe ->
+                    val label = when (swipe) {
+                        HorizontalSwipeAction.CYCLE_OR_DISMISS -> "CAMBIAR"
+                        HorizontalSwipeAction.DISMISS_ONLY -> "DESCARTAR"
+                        HorizontalSwipeAction.DISABLED -> "OFF"
+                    }
+                    OptionPillButton(
+                        label = label,
+                        selected = settings.horizontalSwipeAction == swipe,
+                        onClick = { onUpdateInteractions(null, null, null, swipe, null) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            NothingSliderRow(
+                title = "Auto-colapsar vista expandida",
+                valueLabel = if (settings.expandedAutoCollapseSec == 0) "OFF" else "${settings.expandedAutoCollapseSec} s",
+                value = settings.expandedAutoCollapseSec.toFloat(),
+                valueRange = 0f..20f,
+                onValueChange = { raw ->
+                    val rounded = raw.roundToInt()
+                    val clamped = if (rounded in 1..2) 3 else rounded
+                    onUpdateInteractions(null, null, null, null, clamped)
+                }
+            )
+        }
+    }
     item {
         NothingCard {
             NothingSectionHeader(title = "Animaciones y Energía", accentDot = true)
@@ -472,6 +644,19 @@ fun LazyListScope.behaviorConfiguratorItems(
                 checked = settings.hideOnLockScreen,
                 onCheckedChange = { onUpdateVisibilityGuards(null, null, it) }
             )
+
+            if (!settings.hideOnLockScreen) {
+                Spacer(modifier = Modifier.height(6.dp))
+                DotMatrixDivider()
+                Spacer(modifier = Modifier.height(6.dp))
+
+                NothingSettingToggleRow(
+                    title = "Ocultar contenido sensible al bloquear",
+                    description = "Muestra solo el icono de notificación y oculta remitente y texto en bloqueo.",
+                    checked = settings.hideSensitiveOnLockScreen,
+                    onCheckedChange = onHideSensitiveOnLockScreenChanged
+                )
+            }
         }
     }
 
@@ -830,5 +1015,68 @@ private fun NothingSettingToggleRow(
                 checkedTrackColor = NothingRed
             )
         )
+    }
+}
+
+@Composable
+private fun OptionPillButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingDotColor: Color? = null
+) {
+    if (selected) {
+        Button(
+            onClick = onClick,
+            modifier = modifier.height(36.dp),
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.onBackground,
+                contentColor = MaterialTheme.colorScheme.background
+            )
+        ) {
+            if (leadingDotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(leadingDotColor)
+                )
+                Spacer(modifier = Modifier.size(6.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    } else {
+        OutlinedButton(
+            onClick = onClick,
+            modifier = modifier.height(36.dp),
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        ) {
+            if (leadingDotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(leadingDotColor)
+                )
+                Spacer(modifier = Modifier.size(6.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

@@ -28,7 +28,8 @@ data class IslandState(
     val displayMode: IslandDisplayMode = IslandDisplayMode.HIDDEN,
     val activeEvents: List<IslandEvent> = emptyList(),
     val currentIndex: Int = 0,
-    val suppressed: Boolean = false
+    val suppressed: Boolean = false,
+    val isDeviceLocked: Boolean = false
 ) {
     val currentEvent: IslandEvent?
         get() = activeEvents.getOrNull(currentIndex)

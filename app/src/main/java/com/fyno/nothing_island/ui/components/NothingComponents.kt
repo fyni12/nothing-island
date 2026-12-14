@@ -93,7 +93,7 @@ fun NothingSectionHeader(
     accentDot: Boolean = false
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (accentDot) {
@@ -210,40 +210,65 @@ fun IslandPreviewPill(
         modifier = pillModifier,
         contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        // Left: active status dot indicator
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .size(14.dp)
+                .clip(CircleShape)
+                .background(if (enabled) NothingRed.copy(alpha = 0.22f) else Color(0xFF222227))
+                .border(
+                    width = 1.dp,
+                    color = if (enabled) NothingRed else Color(0xFF44444C),
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            // Left dot-matrix pulse indicator
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(if (enabled) NothingRed else Color(0xFF55555C))
-                )
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF3A3A40))
-                )
-            }
-
-            // Camera punch-hole visual reference
             Box(
                 modifier = Modifier
-                    .size(12.dp)
+                    .size(5.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF161619))
-                    .border(1.dp, Color(0xFF2E2E34), CircleShape)
+                    .background(if (enabled) NothingRed else Color(0xFF666670))
             )
+        }
 
-            Text(
-                text = if (enabled) "IDLE" else "OFF",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (enabled) Color.White else Color(0xFF7A7A85)
+        // Exact geometric center: camera punch-hole reference
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(13.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF121216))
+                .border(1.dp, Color(0xFF2E2E36), CircleShape)
+        )
+
+        // Right: minimal 3-bar Nothing waveform matching compact mode
+        Row(
+            modifier = Modifier.align(Alignment.CenterEnd),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            val barColor = if (enabled) Color.White else Color(0xFF55555C)
+            Box(
+                modifier = Modifier
+                    .width(2.5.dp)
+                    .height(6.dp)
+                    .clip(CircleShape)
+                    .background(barColor.copy(alpha = 0.65f))
+            )
+            Box(
+                modifier = Modifier
+                    .width(2.5.dp)
+                    .height(10.dp)
+                    .clip(CircleShape)
+                    .background(if (enabled) NothingRed else barColor)
+            )
+            Box(
+                modifier = Modifier
+                    .width(2.5.dp)
+                    .height(7.dp)
+                    .clip(CircleShape)
+                    .background(barColor.copy(alpha = 0.75f))
             )
         }
     }

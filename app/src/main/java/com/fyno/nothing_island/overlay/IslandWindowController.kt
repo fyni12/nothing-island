@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
@@ -29,12 +30,13 @@ import kotlin.math.roundToInt
 /**
  * Manages mounting and completely unmounting the Compose overlay view in [WindowManager].
  *
- * Performance & battery guarantees:
+ * Flicker-free & battery guarantees:
  * - When [IslandState.isVisible] is false, the view is removed from WindowManager and its
  *   Compose lifecycle is destroyed so idle battery consumption stays at zero.
- * - Uses fixed target window widths on expand/collapse transitions (avoiding per-frame
- *   `WindowManager.relayoutWindow()` thrashing during Compose width animations) so animations
- *   stay smooth at 60/120fps without stutter or jumps.
+ * - Uses FIXED target window dimensions (both width AND height) during expand/collapse animations
+ *   so Android never issues per-frame `WindowManager.relayoutWindow()` calls (zero flicker).
+ * - Shrinks back to tight compact bounds after the collapse animation settles so touches outside
+ *   the pill always pass through to underlying apps.
  */
 class IslandWindowController(
     private val context: Context,
@@ -62,16 +64,19 @@ class IslandWindowController(
         val positionChanged = previous.offsetXdp != settings.offsetXdp ||
             previous.offsetYdp != settings.offsetYdp ||
             previous.cutoutAlignment != settings.cutoutAlignment
-        val compactSizeChanged = previous.pillWidthDp != settings.pillWidthDp &&
+        val compactHeightChanged = previous.pillHeightDp != settings.pillHeightDp &&
             lastDisplayMode == IslandDisplayMode.COMPACT
         val blurChanged = (previous.themeMode == AppThemeMode.LIQUID_GLASS) !=
             (settings.themeMode == AppThemeMode.LIQUID_GLASS)
+        val outsideTouchChanged = previous.collapseOnOutsideTouch != settings.collapseOnOutsideTouch
 
-        if (positionChanged || compactSizeChanged || blurChanged) {
+        if (positionChanged || compactHeightChanged || blurChanged || outsideTouchChanged) {
+            val isExpanded = lastDisplayMode == IslandDisplayMode.EXPANDED
             applyPosition(params, settings)
-            applyGlassBlur(params, settings)
+            applyGlassBlur(params, settings, expanded = isExpanded)
+            applyOutsideTouchFlag(params, settings, expanded = isExpanded)
             if (lastDisplayMode == IslandDisplayMode.COMPACT && pendingShrinkRunnable == null) {
-                params.width = compactWindowWidthPx(settings)
+                params.height = compactWindowHeightPx(settings)
             }
             runCatching { windowManager.updateViewLayout(view, params) }
         }
@@ -91,34 +96,39 @@ class IslandWindowController(
         lastDisplayMode = state.displayMode
 
         if (wasAttached && previousMode != state.displayMode) {
-            syncWindowWidthForMode(state.displayMode)
+            syncWindowBoundsForMode(state.displayMode)
         }
     }
 
-    private fun syncWindowWidthForMode(mode: IslandDisplayMode) {
+    private fun syncWindowBoundsForMode(mode: IslandDisplayMode) {
         val view = composeView ?: return
         val params = currentParams ?: return
         cancelPendingShrink()
 
         when (mode) {
             IslandDisplayMode.EXPANDED -> {
-                val targetWidth = expandedWindowWidthPx()
-                if (params.width != targetWidth) {
-                    params.width = targetWidth
-                    runCatching { windowManager.updateViewLayout(view, params) }
-                }
+                val targetHeight = expandedWindowHeightPx()
+                val settings = settingsFlow.value
+                applyGlassBlur(params, settings, expanded = true)
+                applyOutsideTouchFlag(params, settings, expanded = true)
+                params.height = targetHeight
+                runCatching { windowManager.updateViewLayout(view, params) }
             }
             IslandDisplayMode.COMPACT -> {
-                // Keep the expanded window container stable while Compose animates back to compact,
-                // then shrink once settled so outside touches pass through cleanly.
+                // Immediately disable outside-touch watching when collapsing.
+                applyOutsideTouchFlag(params, settingsFlow.value, expanded = false)
+                runCatching { windowManager.updateViewLayout(view, params) }
+                // Keep window width constant (zero horizontal jump/pop) and only shrink
+                // window height after Compose finishes collapsing so touches below pass through.
                 val runnable = Runnable {
                     pendingShrinkRunnable = null
                     val currentView = composeView ?: return@Runnable
                     val layoutParams = currentParams ?: return@Runnable
                     if (lastDisplayMode != IslandDisplayMode.COMPACT) return@Runnable
-                    val targetWidth = compactWindowWidthPx(settingsFlow.value)
-                    if (layoutParams.width != targetWidth) {
-                        layoutParams.width = targetWidth
+                    applyGlassBlur(layoutParams, settingsFlow.value, expanded = false)
+                    val targetHeight = compactWindowHeightPx(settingsFlow.value)
+                    if (layoutParams.height != targetHeight) {
+                        layoutParams.height = targetHeight
                         runCatching { windowManager.updateViewLayout(currentView, layoutParams) }
                     }
                 }
@@ -141,6 +151,15 @@ class IslandWindowController(
             setViewTreeLifecycleOwner(owner)
             setViewTreeViewModelStoreOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
+            setOnTouchListener { _, motionEvent ->
+                if (motionEvent.action == MotionEvent.ACTION_OUTSIDE &&
+                    settingsFlow.value.collapseOnOutsideTouch &&
+                    lastDisplayMode == IslandDisplayMode.EXPANDED
+                ) {
+                    stateManager.collapse()
+                }
+                false
+            }
             setContent {
                 val islandState by stateFlow.collectAsStateWithLifecycle()
                 val settings by settingsFlow.collectAsStateWithLifecycle()
@@ -195,15 +214,14 @@ class IslandWindowController(
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
 
-        val initialWidth = if (expanded) {
-            expandedWindowWidthPx()
-        } else {
-            compactWindowWidthPx(settings)
-        }
+        // Keep window width fixed at expanded bounds so the pill's horizontal origin never
+        // shifts during expand/collapse (eliminates SurfaceFlinger left/right pop artifacts).
+        val fixedWidth = expandedWindowWidthPx()
+        val initialHeight = if (expanded) expandedWindowHeightPx() else compactWindowHeightPx(settings)
 
         return WindowManager.LayoutParams(
-            initialWidth,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            fixedWidth,
+            initialHeight,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             flags,
             PixelFormat.TRANSLUCENT
@@ -216,18 +234,8 @@ class IslandWindowController(
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
             applyPosition(this, settings)
-            applyGlassBlur(this, settings)
-        }
-    }
-
-    private fun applyGlassBlur(params: WindowManager.LayoutParams, settings: IslandSettings) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        if (settings.themeMode == AppThemeMode.LIQUID_GLASS) {
-            params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-            params.blurBehindRadius = LIQUID_GLASS_BLUR_RADIUS_PX
-        } else {
-            params.flags = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
-            params.blurBehindRadius = 0
+            applyGlassBlur(this, settings, expanded = expanded)
+            applyOutsideTouchFlag(this, settings, expanded = expanded)
         }
     }
 
@@ -242,8 +250,35 @@ class IslandWindowController(
         params.y = dpToPx(settings.offsetYdp)
     }
 
-    private fun compactWindowWidthPx(settings: IslandSettings): Int {
-        val compactDp = settings.pillWidthDp.coerceIn(88, 260) + 16
+    private fun applyGlassBlur(
+        params: WindowManager.LayoutParams,
+        settings: IslandSettings,
+        expanded: Boolean
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (settings.themeMode == AppThemeMode.LIQUID_GLASS && expanded) {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            params.blurBehindRadius = LIQUID_GLASS_BLUR_RADIUS_PX
+        } else {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+            params.blurBehindRadius = 0
+        }
+    }
+
+    private fun applyOutsideTouchFlag(
+        params: WindowManager.LayoutParams,
+        settings: IslandSettings,
+        expanded: Boolean
+    ) {
+        if (expanded && settings.collapseOnOutsideTouch) {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        } else {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH.inv()
+        }
+    }
+
+    private fun compactWindowHeightPx(settings: IslandSettings): Int {
+        val compactDp = settings.pillHeightDp.coerceIn(24, 56) + 8
         return dpToPx(compactDp)
     }
 
@@ -251,6 +286,8 @@ class IslandWindowController(
         val maxScreenWidth = (context.resources.displayMetrics.widthPixels - dpToPx(16)).coerceAtLeast(dpToPx(300))
         return dpToPx(EXPANDED_WINDOW_WIDTH_DP).coerceAtMost(maxScreenWidth)
     }
+
+    private fun expandedWindowHeightPx(): Int = dpToPx(EXPANDED_WINDOW_HEIGHT_DP)
 
     private fun dpToPx(dp: Int): Int = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_DIP,
@@ -260,7 +297,8 @@ class IslandWindowController(
 
     companion object {
         private const val EXPANDED_WINDOW_WIDTH_DP = 352
-        private const val SHRINK_SETTLE_DELAY_MS = 320L
+        private const val EXPANDED_WINDOW_HEIGHT_DP = 192
+        private const val SHRINK_SETTLE_DELAY_MS = 420L
         private const val LIQUID_GLASS_BLUR_RADIUS_PX = 36
     }
 }

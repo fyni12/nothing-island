@@ -11,10 +11,16 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.fyno.nothing_island.data.model.AccentColorPreset
 import com.fyno.nothing_island.data.model.AnimationStyle
 import com.fyno.nothing_island.data.model.AppThemeMode
+import com.fyno.nothing_island.data.model.CompactLongPressAction
+import com.fyno.nothing_island.data.model.CompactRightIndicator
 import com.fyno.nothing_island.data.model.CutoutAlignment
+import com.fyno.nothing_island.data.model.HorizontalSwipeAction
+import com.fyno.nothing_island.data.model.IslandBorderStyle
 import com.fyno.nothing_island.data.model.IslandSettings
+import com.fyno.nothing_island.data.model.MediaVisualStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -35,6 +41,25 @@ interface IslandSettingsRepository {
         pillWidthDp: Int? = null,
         pillHeightDp: Int? = null,
         cutoutAlignment: CutoutAlignment? = null
+    )
+    suspend fun updateAppearance(
+        accentColorPreset: AccentColorPreset? = null,
+        borderStyle: IslandBorderStyle? = null,
+        expandedCornerRadiusDp: Int? = null,
+        islandOpacity: Float? = null,
+        mediaVisualStyle: MediaVisualStyle? = null,
+        showMediaVisualizer: Boolean? = null
+    )
+    suspend fun updateInteractions(
+        collapseOnOutsideTouch: Boolean? = null,
+        hapticFeedbackEnabled: Boolean? = null,
+        compactLongPressAction: CompactLongPressAction? = null,
+        horizontalSwipeAction: HorizontalSwipeAction? = null,
+        expandedAutoCollapseSec: Int? = null
+    )
+    suspend fun updatePrivacyAndCompact(
+        hideSensitiveOnLockScreen: Boolean? = null,
+        compactRightIndicator: CompactRightIndicator? = null
     )
     suspend fun setAnimationStyle(style: AnimationStyle)
     suspend fun setAnimationSpeed(speed: Float)
@@ -99,6 +124,50 @@ class DataStoreIslandSettingsRepository(
             pillWidthDp?.let { prefs[Keys.PILL_WIDTH_DP] = it.coerceIn(88, 260) }
             pillHeightDp?.let { prefs[Keys.PILL_HEIGHT_DP] = it.coerceIn(24, 56) }
             cutoutAlignment?.let { prefs[Keys.CUTOUT_ALIGNMENT] = it.name }
+        }
+    }
+
+    override suspend fun updateAppearance(
+        accentColorPreset: AccentColorPreset?,
+        borderStyle: IslandBorderStyle?,
+        expandedCornerRadiusDp: Int?,
+        islandOpacity: Float?,
+        mediaVisualStyle: MediaVisualStyle?,
+        showMediaVisualizer: Boolean?
+    ) {
+        dataStore.edit { prefs ->
+            accentColorPreset?.let { prefs[Keys.ACCENT_COLOR_PRESET] = it.name }
+            borderStyle?.let { prefs[Keys.BORDER_STYLE] = it.name }
+            expandedCornerRadiusDp?.let { prefs[Keys.EXPANDED_CORNER_RADIUS_DP] = it.coerceIn(14, 36) }
+            islandOpacity?.let { prefs[Keys.ISLAND_OPACITY] = it.coerceIn(0.60f, 1.0f) }
+            mediaVisualStyle?.let { prefs[Keys.MEDIA_VISUAL_STYLE] = it.name }
+            showMediaVisualizer?.let { prefs[Keys.SHOW_MEDIA_VISUALIZER] = it }
+        }
+    }
+
+    override suspend fun updateInteractions(
+        collapseOnOutsideTouch: Boolean?,
+        hapticFeedbackEnabled: Boolean?,
+        compactLongPressAction: CompactLongPressAction?,
+        horizontalSwipeAction: HorizontalSwipeAction?,
+        expandedAutoCollapseSec: Int?
+    ) {
+        dataStore.edit { prefs ->
+            collapseOnOutsideTouch?.let { prefs[Keys.COLLAPSE_ON_OUTSIDE_TOUCH] = it }
+            hapticFeedbackEnabled?.let { prefs[Keys.HAPTIC_FEEDBACK_ENABLED] = it }
+            compactLongPressAction?.let { prefs[Keys.COMPACT_LONG_PRESS_ACTION] = it.name }
+            horizontalSwipeAction?.let { prefs[Keys.HORIZONTAL_SWIPE_ACTION] = it.name }
+            expandedAutoCollapseSec?.let { prefs[Keys.EXPANDED_AUTO_COLLAPSE_SEC] = it.coerceIn(0, 20) }
+        }
+    }
+
+    override suspend fun updatePrivacyAndCompact(
+        hideSensitiveOnLockScreen: Boolean?,
+        compactRightIndicator: CompactRightIndicator?
+    ) {
+        dataStore.edit { prefs ->
+            hideSensitiveOnLockScreen?.let { prefs[Keys.HIDE_SENSITIVE_ON_LOCK_SCREEN] = it }
+            compactRightIndicator?.let { prefs[Keys.COMPACT_RIGHT_INDICATOR] = it.name }
         }
     }
 
@@ -182,6 +251,29 @@ class DataStoreIslandSettingsRepository(
             pillHeightDp = prefs[Keys.PILL_HEIGHT_DP] ?: defaults.pillHeightDp,
             cutoutAlignment = prefs[Keys.CUTOUT_ALIGNMENT]?.let { parseEnum(it, defaults.cutoutAlignment) }
                 ?: defaults.cutoutAlignment,
+            accentColorPreset = prefs[Keys.ACCENT_COLOR_PRESET]?.let { parseEnum(it, defaults.accentColorPreset) }
+                ?: defaults.accentColorPreset,
+            borderStyle = prefs[Keys.BORDER_STYLE]?.let { parseEnum(it, defaults.borderStyle) }
+                ?: defaults.borderStyle,
+            expandedCornerRadiusDp = prefs[Keys.EXPANDED_CORNER_RADIUS_DP] ?: defaults.expandedCornerRadiusDp,
+            islandOpacity = prefs[Keys.ISLAND_OPACITY] ?: defaults.islandOpacity,
+            mediaVisualStyle = prefs[Keys.MEDIA_VISUAL_STYLE]?.let { parseEnum(it, defaults.mediaVisualStyle) }
+                ?: defaults.mediaVisualStyle,
+            showMediaVisualizer = prefs[Keys.SHOW_MEDIA_VISUALIZER] ?: defaults.showMediaVisualizer,
+            collapseOnOutsideTouch = prefs[Keys.COLLAPSE_ON_OUTSIDE_TOUCH] ?: defaults.collapseOnOutsideTouch,
+            hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: defaults.hapticFeedbackEnabled,
+            compactLongPressAction = prefs[Keys.COMPACT_LONG_PRESS_ACTION]?.let {
+                parseEnum(it, defaults.compactLongPressAction)
+            } ?: defaults.compactLongPressAction,
+            horizontalSwipeAction = prefs[Keys.HORIZONTAL_SWIPE_ACTION]?.let {
+                parseEnum(it, defaults.horizontalSwipeAction)
+            } ?: defaults.horizontalSwipeAction,
+            expandedAutoCollapseSec = prefs[Keys.EXPANDED_AUTO_COLLAPSE_SEC] ?: defaults.expandedAutoCollapseSec,
+            hideSensitiveOnLockScreen = prefs[Keys.HIDE_SENSITIVE_ON_LOCK_SCREEN]
+                ?: defaults.hideSensitiveOnLockScreen,
+            compactRightIndicator = prefs[Keys.COMPACT_RIGHT_INDICATOR]?.let {
+                parseEnum(it, defaults.compactRightIndicator)
+            } ?: defaults.compactRightIndicator,
             animationStyle = prefs[Keys.ANIMATION_STYLE]?.let { parseEnum(it, defaults.animationStyle) }
                 ?: defaults.animationStyle,
             animationSpeed = prefs[Keys.ANIMATION_SPEED] ?: defaults.animationSpeed,
@@ -214,6 +306,19 @@ class DataStoreIslandSettingsRepository(
         val PILL_WIDTH_DP = intPreferencesKey("pill_width_dp")
         val PILL_HEIGHT_DP = intPreferencesKey("pill_height_dp")
         val CUTOUT_ALIGNMENT = stringPreferencesKey("cutout_alignment")
+        val ACCENT_COLOR_PRESET = stringPreferencesKey("accent_color_preset")
+        val BORDER_STYLE = stringPreferencesKey("border_style")
+        val EXPANDED_CORNER_RADIUS_DP = intPreferencesKey("expanded_corner_radius_dp")
+        val ISLAND_OPACITY = floatPreferencesKey("island_opacity")
+        val MEDIA_VISUAL_STYLE = stringPreferencesKey("media_visual_style")
+        val SHOW_MEDIA_VISUALIZER = booleanPreferencesKey("show_media_visualizer")
+        val COLLAPSE_ON_OUTSIDE_TOUCH = booleanPreferencesKey("collapse_on_outside_touch")
+        val HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
+        val COMPACT_LONG_PRESS_ACTION = stringPreferencesKey("compact_long_press_action")
+        val HORIZONTAL_SWIPE_ACTION = stringPreferencesKey("horizontal_swipe_action")
+        val EXPANDED_AUTO_COLLAPSE_SEC = intPreferencesKey("expanded_auto_collapse_sec")
+        val HIDE_SENSITIVE_ON_LOCK_SCREEN = booleanPreferencesKey("hide_sensitive_on_lock_screen")
+        val COMPACT_RIGHT_INDICATOR = stringPreferencesKey("compact_right_indicator")
         val ANIMATION_STYLE = stringPreferencesKey("animation_style")
         val ANIMATION_SPEED = floatPreferencesKey("animation_speed")
         val NOTIFICATION_AUTO_HIDE_SEC = intPreferencesKey("notification_auto_hide_sec")
