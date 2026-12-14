@@ -60,6 +60,7 @@ data class IslandEvent(
     val chronometerCountDown: Boolean = false,
     val sourcePackage: String? = null,
     val timestampMs: Long = 0L,
+    val preferPeek: Boolean = false,
     val actions: List<IslandAction> = emptyList(),
     val onOpen: (() -> Unit)? = null
 ) {

@@ -80,8 +80,13 @@ interface IslandSettingsRepository {
     suspend fun updateVisibilityGuards(
         hideInFullscreen: Boolean? = null,
         hideInLandscape: Boolean? = null,
-        hideOnLockScreen: Boolean? = null
+        hideOnLockScreen: Boolean? = null,
+        hideInGameMode: Boolean? = null
     )
+    suspend fun setPeekDurationSec(seconds: Int)
+    suspend fun setPackagePeekEnabled(packageName: String, enabled: Boolean)
+    suspend fun setPeekPackages(packages: Set<String>)
+    suspend fun setGameModePackage(packageName: String, enabled: Boolean)
     suspend fun updateModules(
         notificationsEnabled: Boolean? = null,
         mediaEnabled: Boolean? = null,
@@ -224,12 +229,48 @@ class DataStoreIslandSettingsRepository(
     override suspend fun updateVisibilityGuards(
         hideInFullscreen: Boolean?,
         hideInLandscape: Boolean?,
-        hideOnLockScreen: Boolean?
+        hideOnLockScreen: Boolean?,
+        hideInGameMode: Boolean?
     ) {
         dataStore.edit { prefs ->
             hideInFullscreen?.let { prefs[Keys.HIDE_IN_FULLSCREEN] = it }
             hideInLandscape?.let { prefs[Keys.HIDE_IN_LANDSCAPE] = it }
             hideOnLockScreen?.let { prefs[Keys.HIDE_ON_LOCK_SCREEN] = it }
+            hideInGameMode?.let { prefs[Keys.HIDE_IN_GAME_MODE] = it }
+        }
+    }
+
+    override suspend fun setPeekDurationSec(seconds: Int) {
+        dataStore.edit { prefs ->
+            prefs[Keys.PEEK_DURATION_SEC] = seconds.coerceIn(1, 8)
+        }
+    }
+
+    override suspend fun setPackagePeekEnabled(packageName: String, enabled: Boolean) {
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.PEEK_NOTIFICATION_PACKAGES].orEmpty()
+            prefs[Keys.PEEK_NOTIFICATION_PACKAGES] = if (enabled) {
+                current + packageName
+            } else {
+                current - packageName
+            }
+        }
+    }
+
+    override suspend fun setPeekPackages(packages: Set<String>) {
+        dataStore.edit { prefs ->
+            prefs[Keys.PEEK_NOTIFICATION_PACKAGES] = packages
+        }
+    }
+
+    override suspend fun setGameModePackage(packageName: String, enabled: Boolean) {
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.GAME_MODE_PACKAGES].orEmpty()
+            prefs[Keys.GAME_MODE_PACKAGES] = if (enabled) {
+                current + packageName
+            } else {
+                current - packageName
+            }
         }
     }
 
@@ -318,6 +359,10 @@ class DataStoreIslandSettingsRepository(
             hideInFullscreen = prefs[Keys.HIDE_IN_FULLSCREEN] ?: defaults.hideInFullscreen,
             hideInLandscape = prefs[Keys.HIDE_IN_LANDSCAPE] ?: defaults.hideInLandscape,
             hideOnLockScreen = prefs[Keys.HIDE_ON_LOCK_SCREEN] ?: defaults.hideOnLockScreen,
+            hideInGameMode = prefs[Keys.HIDE_IN_GAME_MODE] ?: defaults.hideInGameMode,
+            peekDurationSec = prefs[Keys.PEEK_DURATION_SEC] ?: defaults.peekDurationSec,
+            peekNotificationPackages = prefs[Keys.PEEK_NOTIFICATION_PACKAGES] ?: defaults.peekNotificationPackages,
+            gameModePackages = prefs[Keys.GAME_MODE_PACKAGES] ?: defaults.gameModePackages,
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: defaults.notificationsEnabled,
             mediaEnabled = prefs[Keys.MEDIA_ENABLED] ?: defaults.mediaEnabled,
             chargingEnabled = prefs[Keys.CHARGING_ENABLED] ?: defaults.chargingEnabled,
@@ -368,6 +413,10 @@ class DataStoreIslandSettingsRepository(
         val HIDE_IN_FULLSCREEN = booleanPreferencesKey("hide_in_fullscreen")
         val HIDE_IN_LANDSCAPE = booleanPreferencesKey("hide_in_landscape")
         val HIDE_ON_LOCK_SCREEN = booleanPreferencesKey("hide_on_lock_screen")
+        val HIDE_IN_GAME_MODE = booleanPreferencesKey("hide_in_game_mode")
+        val PEEK_DURATION_SEC = intPreferencesKey("peek_duration_sec")
+        val PEEK_NOTIFICATION_PACKAGES = stringSetPreferencesKey("peek_notification_packages")
+        val GAME_MODE_PACKAGES = stringSetPreferencesKey("game_mode_packages")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val MEDIA_ENABLED = booleanPreferencesKey("media_enabled")
         val CHARGING_ENABLED = booleanPreferencesKey("charging_enabled")

@@ -102,6 +102,12 @@ data class IslandSettings(
     val hideInFullscreen: Boolean = true,
     val hideInLandscape: Boolean = true,
     val hideOnLockScreen: Boolean = false,
+    val hideInGameMode: Boolean = true,
+    // Notification Peek (non-intrusive pop-up preview)
+    val peekDurationSec: Int = 2,
+    val peekNotificationPackages: Set<String> = emptySet(),
+    // Manual game list (supplements automatic Android CATEGORY_GAME detection)
+    val gameModePackages: Set<String> = emptySet(),
     // Module toggles
     val notificationsEnabled: Boolean = true,
     val mediaEnabled: Boolean = true,
