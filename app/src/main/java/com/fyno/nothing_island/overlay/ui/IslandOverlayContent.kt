@@ -280,16 +280,17 @@ fun IslandOverlayContent(
                     },
                     onDragEnd = {
                         if (abs(accumulatedDrag) >= SWIPE_THRESHOLD_PX) {
-                            triggerHaptic()
                             when (settings.horizontalSwipeAction) {
                                 HorizontalSwipeAction.CYCLE_OR_DISMISS -> {
                                     if (state.hasMultipleEvents) {
+                                        triggerHaptic()
                                         if (accumulatedDrag < 0f) onCycleNext() else onCyclePrevious()
-                                    } else {
-                                        onDismiss()
                                     }
                                 }
-                                HorizontalSwipeAction.DISMISS_ONLY -> onDismiss()
+                                HorizontalSwipeAction.DISMISS_ONLY -> {
+                                    triggerHaptic()
+                                    onDismiss()
+                                }
                                 HorizontalSwipeAction.DISABLED -> Unit
                             }
                         }
