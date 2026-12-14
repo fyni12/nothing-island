@@ -3,9 +3,17 @@ package com.fyno.nothing_island.service
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Chronometer
+import android.widget.FrameLayout
+import android.widget.RemoteViews
+import android.widget.TextView
 import com.fyno.nothing_island.island.IslandEventType
 import com.fyno.nothing_island.island.IslandRuntime
 import com.fyno.nothing_island.service.media.MediaSessionObserver
@@ -91,12 +99,12 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
         val extras = notification.extras ?: Bundle.EMPTY
         val sourcePackage = sbn.packageName ?: return null
 
-        val title = extras.extractFirstNonBlank(
+        var title = extras.extractFirstNonBlank(
             Notification.EXTRA_TITLE,
             Notification.EXTRA_TITLE_BIG,
             Notification.EXTRA_CONVERSATION_TITLE
         )
-        val text = extras.extractFirstNonBlank(
+        var text = extras.extractFirstNonBlank(
             Notification.EXTRA_TEXT,
             Notification.EXTRA_BIG_TEXT,
             Notification.EXTRA_SUMMARY_TEXT
@@ -105,12 +113,38 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
 
         val isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
         val isOngoing = sbn.isOngoing || (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
-        val usesChronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
-        val chronometerCountDown = extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
-        val chronometerBaseMs = if (usesChronometer && notification.`when` > 0L) {
+        var usesChronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
+        var chronometerCountDown = extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
+        var chronometerBaseMs = if (usesChronometer && notification.`when` > 0L) {
             notification.`when`
         } else {
             null
+        }
+
+        // Google Clock and several OEM clock apps render timers/stopwatches inside custom
+        // RemoteViews with an embedded <Chronometer> instead of EXTRA_SHOW_CHRONOMETER/EXTRA_TITLE.
+        if (!usesChronometer || (title.isEmpty() && text.isEmpty())) {
+            val remoteInfo = extractRemoteViewsInfo(notification)
+            if (remoteInfo != null) {
+                if (!usesChronometer && remoteInfo.chronometerBaseWallMs != null) {
+                    usesChronometer = true
+                    chronometerBaseMs = remoteInfo.chronometerBaseWallMs
+                    chronometerCountDown = remoteInfo.chronometerCountDown
+                }
+                if (title.isEmpty() && remoteInfo.texts.isNotEmpty()) {
+                    title = remoteInfo.texts.first()
+                }
+                if (text.isEmpty() && remoteInfo.texts.size >= 2) {
+                    text = remoteInfo.texts[1]
+                }
+            }
+        }
+
+        if (title.isEmpty()) {
+            val ticker = notification.tickerText?.toString()?.trim().orEmpty()
+            if (ticker.isNotEmpty()) {
+                title = ticker
+            }
         }
         val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
         val hasMediaStyle = template.contains("MediaStyle", ignoreCase = true) ||
@@ -180,5 +214,61 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ?: return
         runCatching { startActivity(launchIntent) }
+    }
+
+    private data class RemoteViewsInfo(
+        val texts: List<String>,
+        val chronometerBaseWallMs: Long?,
+        val chronometerCountDown: Boolean
+    )
+
+    @Suppress("DEPRECATION")
+    private fun extractRemoteViewsInfo(notification: Notification): RemoteViewsInfo? {
+        val remoteViews: RemoteViews = notification.contentView ?: notification.bigContentView ?: return null
+        return runCatching {
+            val parent = FrameLayout(applicationContext)
+            val root = remoteViews.apply(applicationContext, parent)
+            val texts = mutableListOf<String>()
+            var chronoBaseWallMs: Long? = null
+            var chronoCountDown = false
+
+            fun traverse(view: View) {
+                when (view) {
+                    is Chronometer -> {
+                        if (chronoBaseWallMs == null) {
+                            val deltaFromElapsed = view.base - SystemClock.elapsedRealtime()
+                            chronoBaseWallMs = System.currentTimeMillis() + deltaFromElapsed
+                            chronoCountDown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                                view.isCountDown
+                            } else {
+                                false
+                            }
+                        }
+                    }
+                    is TextView -> {
+                        val value = view.text?.toString()?.trim().orEmpty()
+                        if (value.isNotEmpty() && value !in texts) {
+                            texts.add(value)
+                        }
+                    }
+                }
+                if (view is ViewGroup) {
+                    for (i in 0 until view.childCount) {
+                        traverse(view.getChildAt(i))
+                    }
+                }
+            }
+
+            traverse(root)
+            if (texts.isEmpty() && chronoBaseWallMs == null) {
+                null
+            } else {
+                RemoteViewsInfo(
+                    texts = texts,
+                    chronometerBaseWallMs = chronoBaseWallMs,
+                    chronometerCountDown = chronoCountDown
+                )
+            }
+        }.getOrNull()
     }
 }

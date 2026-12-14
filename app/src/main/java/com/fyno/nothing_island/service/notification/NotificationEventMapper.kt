@@ -53,8 +53,11 @@ object NotificationEventMapper {
     )
 
     private val TIMER_KEYWORDS = listOf(
-        "stopwatch", "cronómetro", "cronometro", "timer", "temporizador"
+        "stopwatch", "cronómetro", "cronometro", "timer", "temporizador",
+        "cuenta atrás", "cuenta atras"
     )
+
+    private val PAUSED_KEYWORDS = listOf("pausado", "en pausa", "paused")
 
     private val ANSWER_KEYWORDS = listOf("answer", "accept", "responder", "contestar", "aceptar")
     private val HANGUP_KEYWORDS = listOf("decline", "reject", "hang", "end", "colgar", "rechazar", "finalizar")
@@ -79,11 +82,13 @@ object NotificationEventMapper {
         val cleanSubText = record.subText.trim()
         val cleanAppName = record.appName.trim()
 
-        if (cleanTitle.isEmpty() && cleanText.isEmpty() && !record.usesChronometer) return null
-
         return when {
-            isCallNotification(record) -> mapCall(record, cleanAppName, cleanTitle, cleanText, cleanSubText)
+            isCallNotification(record) -> {
+                if (cleanTitle.isEmpty() && cleanText.isEmpty()) return null
+                mapCall(record, cleanAppName, cleanTitle, cleanText, cleanSubText)
+            }
             isTimerNotification(record) -> mapTimer(record, cleanAppName, cleanTitle, cleanText, cleanSubText)
+            cleanTitle.isEmpty() && cleanText.isEmpty() && !record.usesChronometer -> null
             record.isOngoing && !record.isClearable -> null
             else -> mapStandardNotification(record, cleanAppName, cleanTitle, cleanText, cleanSubText)
         }
@@ -93,18 +98,27 @@ object NotificationEventMapper {
         return record.category == CATEGORY_CALL
     }
 
+    private fun isClockPackage(packageName: String): Boolean {
+        if (packageName in KNOWN_CLOCK_PACKAGES) return true
+        val lower = packageName.lowercase()
+        return lower.contains("deskclock") ||
+            lower.endsWith(".clock") ||
+            lower.contains(".clock.") ||
+            lower.contains("alarmclock")
+    }
+
     private fun isTimerNotification(record: NotificationRecord): Boolean {
         if (record.category == CATEGORY_ALARM || record.category == CATEGORY_STOPWATCH) {
             return true
         }
-        if (record.usesChronometer && record.isOngoing) {
+        if (record.usesChronometer && (record.isOngoing || isClockPackage(record.packageName))) {
             return true
         }
-        if (record.isOngoing && record.packageName in KNOWN_CLOCK_PACKAGES) {
+        if (isClockPackage(record.packageName) && (record.isOngoing || record.actions.isNotEmpty())) {
             return true
         }
         if (record.isOngoing) {
-            val combined = "${record.title} ${record.subText}".lowercase()
+            val combined = "${record.title} ${record.text} ${record.subText}".lowercase()
             if (TIMER_KEYWORDS.any { combined.contains(it) }) {
                 return true
             }
@@ -147,7 +161,13 @@ object NotificationEventMapper {
         val defaultTitle = if (record.chronometerCountDown) "Temporizador" else "Cronómetro"
         val displayTitle = title.ifEmpty { appName.ifEmpty { defaultTitle } }
         val displaySubtitle = text.ifEmpty { subText }
-        val activeChronoBase = if (record.usesChronometer) {
+        val combinedText = "$displayTitle $displaySubtitle".lowercase()
+        val hasResumeAction = record.actions.any { action ->
+            val label = action.label.lowercase()
+            PLAY_KEYWORDS.any { label.contains(it) }
+        }
+        val isPaused = hasResumeAction || PAUSED_KEYWORDS.any { combinedText.contains(it) }
+        val activeChronoBase = if (record.usesChronometer && !isPaused) {
             record.chronometerBaseMs?.takeIf { it > 0L }
         } else {
             null
@@ -165,7 +185,7 @@ object NotificationEventMapper {
             compactLabel = compact,
             badge = IslandBadgeType.TIMER,
             accentHighlight = activeChronoBase != null,
-            isPersistent = record.isOngoing,
+            isPersistent = record.isOngoing || activeChronoBase != null,
             chronometerBaseMs = activeChronoBase,
             chronometerCountDown = record.chronometerCountDown,
             sourcePackage = record.packageName,
