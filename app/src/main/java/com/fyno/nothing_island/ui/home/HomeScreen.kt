@@ -230,6 +230,8 @@ fun HomeScreen(
                         positionGuideActive = uiState.positionGuideActive,
                         onTogglePositionGuide = viewModel::setPositionGuideVisible,
                         onUpdateGeometry = viewModel::updateGeometry,
+                        onUpdateAppearance = viewModel::updateAppearance,
+                        onUpdateCompactIndicator = { viewModel.updatePrivacyAndCompact(compactRightIndicator = it) },
                         onResetGeometry = viewModel::resetGeometry
                     )
                 }
@@ -239,8 +241,12 @@ fun HomeScreen(
                         settings = uiState.settings,
                         onAnimationStyleSelected = viewModel::setAnimationStyle,
                         onAnimationSpeedChanged = viewModel::setAnimationSpeed,
+                        onUpdateInteractions = viewModel::updateInteractions,
                         onUpdateTimeouts = viewModel::updateTimeouts,
                         onUpdateVisibilityGuards = viewModel::updateVisibilityGuards,
+                        onHideSensitiveOnLockScreenChanged = {
+                            viewModel.updatePrivacyAndCompact(hideSensitiveOnLockScreen = it)
+                        },
                         onResetAll = viewModel::resetToDefaults
                     )
                 }

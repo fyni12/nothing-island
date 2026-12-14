@@ -3,10 +3,16 @@ package com.fyno.nothing_island.ui.home
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fyno.nothing_island.data.model.AccentColorPreset
 import com.fyno.nothing_island.data.model.AnimationStyle
 import com.fyno.nothing_island.data.model.AppThemeMode
+import com.fyno.nothing_island.data.model.CompactLongPressAction
+import com.fyno.nothing_island.data.model.CompactRightIndicator
 import com.fyno.nothing_island.data.model.CutoutAlignment
+import com.fyno.nothing_island.data.model.HorizontalSwipeAction
+import com.fyno.nothing_island.data.model.IslandBorderStyle
 import com.fyno.nothing_island.data.model.IslandSettings
+import com.fyno.nothing_island.data.model.MediaVisualStyle
 import com.fyno.nothing_island.data.preferences.DataStoreIslandSettingsRepository
 import com.fyno.nothing_island.data.preferences.IslandSettingsRepository
 import com.fyno.nothing_island.island.IslandAction
@@ -141,6 +147,56 @@ class HomeViewModel(
             pillHeightDp = defaults.pillHeightDp,
             cutoutAlignment = defaults.cutoutAlignment
         )
+    }
+
+    fun updateAppearance(
+        accentColorPreset: AccentColorPreset? = null,
+        borderStyle: IslandBorderStyle? = null,
+        expandedCornerRadiusDp: Int? = null,
+        islandOpacity: Float? = null,
+        mediaVisualStyle: MediaVisualStyle? = null,
+        showMediaVisualizer: Boolean? = null
+    ) {
+        viewModelScope.launch {
+            repository.updateAppearance(
+                accentColorPreset = accentColorPreset,
+                borderStyle = borderStyle,
+                expandedCornerRadiusDp = expandedCornerRadiusDp,
+                islandOpacity = islandOpacity,
+                mediaVisualStyle = mediaVisualStyle,
+                showMediaVisualizer = showMediaVisualizer
+            )
+        }
+    }
+
+    fun updateInteractions(
+        collapseOnOutsideTouch: Boolean? = null,
+        hapticFeedbackEnabled: Boolean? = null,
+        compactLongPressAction: CompactLongPressAction? = null,
+        horizontalSwipeAction: HorizontalSwipeAction? = null,
+        expandedAutoCollapseSec: Int? = null
+    ) {
+        viewModelScope.launch {
+            repository.updateInteractions(
+                collapseOnOutsideTouch = collapseOnOutsideTouch,
+                hapticFeedbackEnabled = hapticFeedbackEnabled,
+                compactLongPressAction = compactLongPressAction,
+                horizontalSwipeAction = horizontalSwipeAction,
+                expandedAutoCollapseSec = expandedAutoCollapseSec
+            )
+        }
+    }
+
+    fun updatePrivacyAndCompact(
+        hideSensitiveOnLockScreen: Boolean? = null,
+        compactRightIndicator: CompactRightIndicator? = null
+    ) {
+        viewModelScope.launch {
+            repository.updatePrivacyAndCompact(
+                hideSensitiveOnLockScreen = hideSensitiveOnLockScreen,
+                compactRightIndicator = compactRightIndicator
+            )
+        }
     }
 
     fun setAnimationStyle(style: AnimationStyle) {
