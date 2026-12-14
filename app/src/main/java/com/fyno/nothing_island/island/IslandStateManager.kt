@@ -28,6 +28,7 @@ class IslandStateManager(
     private var settings: IslandSettings = IslandSettings()
     private var suppression: VisibilitySuppression = VisibilitySuppression()
     private var autoHideJob: Job? = null
+    private var expandedAutoCollapseJob: Job? = null
 
     fun updateSettings(newSettings: IslandSettings) {
         settings = newSettings
@@ -43,7 +44,8 @@ class IslandStateManager(
                 displayMode = IslandDisplayMode.HIDDEN,
                 activeEvents = emptyList(),
                 currentIndex = 0,
-                suppressed = suppressed
+                suppressed = suppressed,
+                isDeviceLocked = suppression.onLockScreen
             )
             return
         }
@@ -68,7 +70,8 @@ class IslandStateManager(
             displayMode = nextMode,
             activeEvents = filteredEvents,
             currentIndex = nextIndex,
-            suppressed = suppressed
+            suppressed = suppressed,
+            isDeviceLocked = suppression.onLockScreen
         )
         rescheduleAutoHide()
     }
@@ -82,7 +85,8 @@ class IslandStateManager(
             cancelAutoHide()
             _state.value = current.copy(
                 displayMode = IslandDisplayMode.HIDDEN,
-                suppressed = true
+                suppressed = true,
+                isDeviceLocked = suppression.onLockScreen
             )
         } else if (current.suppressed) {
             val persistentIndex = current.activeEvents.indexOfFirst { it.isPersistent }
@@ -94,9 +98,12 @@ class IslandStateManager(
             _state.value = current.copy(
                 displayMode = nextMode,
                 currentIndex = if (persistentIndex >= 0) persistentIndex else 0,
-                suppressed = false
+                suppressed = false,
+                isDeviceLocked = suppression.onLockScreen
             )
             rescheduleAutoHide()
+        } else if (current.isDeviceLocked != suppression.onLockScreen) {
+            _state.value = current.copy(isDeviceLocked = suppression.onLockScreen)
         }
     }
 
@@ -138,7 +145,8 @@ class IslandStateManager(
             displayMode = targetMode,
             activeEvents = updatedEvents,
             currentIndex = targetIndex,
-            suppressed = isSuppressed
+            suppressed = isSuppressed,
+            isDeviceLocked = suppression.onLockScreen
         )
         rescheduleAutoHide()
     }
@@ -238,7 +246,10 @@ class IslandStateManager(
 
     fun clearAll() {
         cancelAutoHide()
-        _state.value = IslandState(suppressed = suppression.isSuppressed(settings))
+        _state.value = IslandState(
+            suppressed = suppression.isSuppressed(settings),
+            isDeviceLocked = suppression.onLockScreen
+        )
     }
 
     private fun rescheduleAutoHide() {
@@ -246,6 +257,14 @@ class IslandStateManager(
         val current = _state.value
         val event = current.currentEvent ?: return
         if (!current.isVisible) return
+
+        if (current.displayMode == IslandDisplayMode.EXPANDED && settings.expandedAutoCollapseSec > 0) {
+            val collapseDelayMs = settings.expandedAutoCollapseSec.coerceIn(3, 20) * 1_000L
+            expandedAutoCollapseJob = scope.launch {
+                delay(collapseDelayMs)
+                collapse()
+            }
+        }
 
         val baseTimeout = event.autoHideTimeoutMillis(settings) ?: return
         val effectiveTimeout = if (current.displayMode == IslandDisplayMode.EXPANDED) {
@@ -294,6 +313,8 @@ class IslandStateManager(
     private fun cancelAutoHide() {
         autoHideJob?.cancel()
         autoHideJob = null
+        expandedAutoCollapseJob?.cancel()
+        expandedAutoCollapseJob = null
     }
 
     companion object {

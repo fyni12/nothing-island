@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
@@ -67,10 +68,13 @@ class IslandWindowController(
             lastDisplayMode == IslandDisplayMode.COMPACT
         val blurChanged = (previous.themeMode == AppThemeMode.LIQUID_GLASS) !=
             (settings.themeMode == AppThemeMode.LIQUID_GLASS)
+        val outsideTouchChanged = previous.collapseOnOutsideTouch != settings.collapseOnOutsideTouch
 
-        if (positionChanged || compactHeightChanged || blurChanged) {
+        if (positionChanged || compactHeightChanged || blurChanged || outsideTouchChanged) {
+            val isExpanded = lastDisplayMode == IslandDisplayMode.EXPANDED
             applyPosition(params, settings)
-            applyGlassBlur(params, settings, expanded = lastDisplayMode == IslandDisplayMode.EXPANDED)
+            applyGlassBlur(params, settings, expanded = isExpanded)
+            applyOutsideTouchFlag(params, settings, expanded = isExpanded)
             if (lastDisplayMode == IslandDisplayMode.COMPACT && pendingShrinkRunnable == null) {
                 params.height = compactWindowHeightPx(settings)
             }
@@ -104,13 +108,16 @@ class IslandWindowController(
         when (mode) {
             IslandDisplayMode.EXPANDED -> {
                 val targetHeight = expandedWindowHeightPx()
-                applyGlassBlur(params, settingsFlow.value, expanded = true)
-                if (params.height != targetHeight) {
-                    params.height = targetHeight
-                    runCatching { windowManager.updateViewLayout(view, params) }
-                }
+                val settings = settingsFlow.value
+                applyGlassBlur(params, settings, expanded = true)
+                applyOutsideTouchFlag(params, settings, expanded = true)
+                params.height = targetHeight
+                runCatching { windowManager.updateViewLayout(view, params) }
             }
             IslandDisplayMode.COMPACT -> {
+                // Immediately disable outside-touch watching when collapsing.
+                applyOutsideTouchFlag(params, settingsFlow.value, expanded = false)
+                runCatching { windowManager.updateViewLayout(view, params) }
                 // Keep window width constant (zero horizontal jump/pop) and only shrink
                 // window height after Compose finishes collapsing so touches below pass through.
                 val runnable = Runnable {
@@ -144,6 +151,15 @@ class IslandWindowController(
             setViewTreeLifecycleOwner(owner)
             setViewTreeViewModelStoreOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
+            setOnTouchListener { _, motionEvent ->
+                if (motionEvent.action == MotionEvent.ACTION_OUTSIDE &&
+                    settingsFlow.value.collapseOnOutsideTouch &&
+                    lastDisplayMode == IslandDisplayMode.EXPANDED
+                ) {
+                    stateManager.collapse()
+                }
+                false
+            }
             setContent {
                 val islandState by stateFlow.collectAsStateWithLifecycle()
                 val settings by settingsFlow.collectAsStateWithLifecycle()
@@ -219,6 +235,7 @@ class IslandWindowController(
             }
             applyPosition(this, settings)
             applyGlassBlur(this, settings, expanded = expanded)
+            applyOutsideTouchFlag(this, settings, expanded = expanded)
         }
     }
 
@@ -245,6 +262,18 @@ class IslandWindowController(
         } else {
             params.flags = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
             params.blurBehindRadius = 0
+        }
+    }
+
+    private fun applyOutsideTouchFlag(
+        params: WindowManager.LayoutParams,
+        settings: IslandSettings,
+        expanded: Boolean
+    ) {
+        if (expanded && settings.collapseOnOutsideTouch) {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        } else {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH.inv()
         }
     }
 
