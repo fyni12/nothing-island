@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Nothing Island</string>
     <string name="accessibility_service_description">Muestra Nothing Island sobre la barra de estado y la cámara sin notificación fija. 100% offline y desmontada en reposo.</string>
+    <string name="notification_listener_label">Nothing Island (Notificaciones y Multimedia)</string>
 </resources>
