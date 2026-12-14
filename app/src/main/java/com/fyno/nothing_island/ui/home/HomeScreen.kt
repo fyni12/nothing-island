@@ -1,0 +1,524 @@
+package com.fyno.nothing_island.ui.home
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.BluetoothAudio
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fyno.nothing_island.data.model.AppThemeMode
+import com.fyno.nothing_island.system.PermissionStatusChecker
+import com.fyno.nothing_island.ui.components.DotMatrixDivider
+import com.fyno.nothing_island.ui.components.IslandPreviewPill
+import com.fyno.nothing_island.ui.components.NothingCard
+import com.fyno.nothing_island.ui.components.NothingSectionHeader
+import com.fyno.nothing_island.ui.components.NothingStatusBadge
+import com.fyno.nothing_island.ui.theme.NothingAmberWarn
+import com.fyno.nothing_island.ui.theme.NothingGreenOk
+import com.fyno.nothing_island.ui.theme.NothingRed
+
+@Composable
+fun HomeScreen(
+    viewModel: HomeViewModel,
+    modifier: Modifier = Modifier
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        viewModel.refreshPermissions()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshPermissions()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                HeaderSection(
+                    themeMode = uiState.settings.themeMode,
+                    onThemeSelected = viewModel::setThemeMode
+                )
+            }
+
+            item {
+                IslandStatusHeroCard(
+                    enabled = uiState.settings.islandEnabled,
+                    corePermissionsReady = uiState.permissions.corePermissionsReady,
+                    pillWidthDp = uiState.settings.pillWidthDp,
+                    pillHeightDp = uiState.settings.pillHeightDp,
+                    onToggleEnabled = viewModel::setIslandEnabled
+                )
+            }
+
+            item {
+                PermissionsCard(
+                    accessibilityEnabled = uiState.permissions.accessibilityEnabled,
+                    notificationListenerEnabled = uiState.permissions.notificationListenerEnabled,
+                    bluetoothGranted = uiState.permissions.bluetoothConnectGranted,
+                    onOpenAccessibility = {
+                        context.startActivity(PermissionStatusChecker.accessibilitySettingsIntent())
+                    },
+                    onOpenNotificationAccess = {
+                        context.startActivity(PermissionStatusChecker.notificationListenerSettingsIntent())
+                    },
+                    onRequestBluetooth = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                        }
+                    }
+                )
+            }
+
+            item {
+                ModulesQuickCard(
+                    notifications = uiState.settings.notificationsEnabled,
+                    media = uiState.settings.mediaEnabled,
+                    charging = uiState.settings.chargingEnabled,
+                    audioDevices = uiState.settings.audioDevicesEnabled,
+                    ringerMode = uiState.settings.ringerModeEnabled,
+                    calls = uiState.settings.callsEnabled,
+                    timers = uiState.settings.timersEnabled,
+                    onToggle = viewModel::toggleModule
+                )
+            }
+
+            item {
+                ArchitecturePillarsFooter()
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderSection(
+    themeMode: AppThemeMode,
+    onThemeSelected: (AppThemeMode) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "NOTHING ISLAND",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "100% OFFLINE · EVENT-DRIVEN",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            NothingStatusBadge(
+                label = "V1.0",
+                dotColor = NothingRed
+            )
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AppThemeMode.entries.forEach { mode ->
+                val selected = mode == themeMode
+                val label = when (mode) {
+                    AppThemeMode.DARK -> "OSCURO"
+                    AppThemeMode.LIGHT -> "CLARO"
+                    AppThemeMode.SYSTEM -> "AUTO"
+                }
+                if (selected) {
+                    Button(
+                        onClick = { onThemeSelected(mode) },
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = NothingRed,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    ) {
+                        Text(text = label, style = MaterialTheme.typography.labelSmall)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { onThemeSelected(mode) },
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IslandStatusHeroCard(
+    enabled: Boolean,
+    corePermissionsReady: Boolean,
+    pillWidthDp: Int,
+    pillHeightDp: Int,
+    onToggleEnabled: (Boolean) -> Unit
+) {
+    NothingCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                NothingSectionHeader(title = "Estado de la Isla", accentDot = true)
+                Text(
+                    text = when {
+                        !enabled -> "Desactivada manualmente"
+                        corePermissionsReady -> "Lista · Desmontada en reposo"
+                        else -> "Faltan permisos del sistema"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Switch(
+                checked = enabled,
+                onCheckedChange = onToggleEnabled,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                    checkedTrackColor = NothingRed
+                )
+            )
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+        DotMatrixDivider()
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            IslandPreviewPill(
+                enabled = enabled,
+                widthDp = pillWidthDp,
+                heightDp = pillHeightDp
+            )
+            Text(
+                text = "Se oculta y desmonta automáticamente sin actividad para consumo 0%",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermissionsCard(
+    accessibilityEnabled: Boolean,
+    notificationListenerEnabled: Boolean,
+    bluetoothGranted: Boolean,
+    onOpenAccessibility: () -> Unit,
+    onOpenNotificationAccess: () -> Unit,
+    onRequestBluetooth: () -> Unit
+) {
+    NothingCard {
+        NothingSectionHeader(title = "Permisos del Sistema", accentDot = true)
+        Spacer(modifier = Modifier.height(12.dp))
+
+        PermissionRow(
+            title = "Servicio de Accesibilidad",
+            description = "Dibuja la isla sobre la cámara/barra de estado sin notificación fija.",
+            granted = accessibilityEnabled,
+            required = true,
+            actionLabel = "Activar",
+            onAction = onOpenAccessibility
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+        DotMatrixDivider()
+        Spacer(modifier = Modifier.height(12.dp))
+
+        PermissionRow(
+            title = "Acceso a Notificaciones",
+            description = "Lee previews, música activa, llamadas y temporizadores localmente.",
+            granted = notificationListenerEnabled,
+            required = true,
+            actionLabel = "Activar",
+            onAction = onOpenNotificationAccess
+        )
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Spacer(modifier = Modifier.height(12.dp))
+            DotMatrixDivider()
+            Spacer(modifier = Modifier.height(12.dp))
+
+            PermissionRow(
+                title = "Dispositivos Bluetooth",
+                description = "Opcional: muestra nombre y batería de auriculares conectados.",
+                granted = bluetoothGranted,
+                required = false,
+                actionLabel = "Permitir",
+                onAction = onRequestBluetooth
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermissionRow(
+    title: String,
+    description: String,
+    granted: Boolean,
+    required: Boolean,
+    actionLabel: String,
+    onAction: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                NothingStatusBadge(
+                    label = when {
+                        granted -> "OK"
+                        required -> "REQ"
+                        else -> "OPT"
+                    },
+                    dotColor = when {
+                        granted -> NothingGreenOk
+                        required -> NothingRed
+                        else -> NothingAmberWarn
+                    }
+                )
+            }
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        if (!granted) {
+            Spacer(modifier = Modifier.width(12.dp))
+            OutlinedButton(
+                onClick = onAction,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = actionLabel.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModulesQuickCard(
+    notifications: Boolean,
+    media: Boolean,
+    charging: Boolean,
+    audioDevices: Boolean,
+    ringerMode: Boolean,
+    calls: Boolean,
+    timers: Boolean,
+    onToggle: (
+        notifications: Boolean?,
+        media: Boolean?,
+        charging: Boolean?,
+        audioDevices: Boolean?,
+        ringerMode: Boolean?,
+        calls: Boolean?,
+        timers: Boolean?
+    ) -> Unit
+) {
+    NothingCard {
+        NothingSectionHeader(title = "Módulos Activos", accentDot = true)
+        Spacer(modifier = Modifier.height(10.dp))
+
+        ModuleToggleRow(
+            icon = Icons.Outlined.NotificationsActive,
+            title = "Notificaciones",
+            checked = notifications,
+            onCheckedChange = { onToggle(it, null, null, null, null, null, null) }
+        )
+        ModuleToggleRow(
+            icon = Icons.Outlined.MusicNote,
+            title = "Reproductor Multimedia",
+            checked = media,
+            onCheckedChange = { onToggle(null, it, null, null, null, null, null) }
+        )
+        ModuleToggleRow(
+            icon = Icons.Outlined.BatteryChargingFull,
+            title = "Carga de Batería",
+            checked = charging,
+            onCheckedChange = { onToggle(null, null, it, null, null, null, null) }
+        )
+        ModuleToggleRow(
+            icon = Icons.Outlined.BluetoothAudio,
+            title = "Auriculares BT y Cable",
+            checked = audioDevices,
+            onCheckedChange = { onToggle(null, null, null, it, null, null, null) }
+        )
+        ModuleToggleRow(
+            icon = Icons.AutoMirrored.Outlined.VolumeUp,
+            title = "Modo de Sonido",
+            checked = ringerMode,
+            onCheckedChange = { onToggle(null, null, null, null, it, null, null) }
+        )
+        ModuleToggleRow(
+            icon = Icons.Outlined.Call,
+            title = "Llamadas",
+            checked = calls,
+            onCheckedChange = { onToggle(null, null, null, null, null, it, null) }
+        )
+        ModuleToggleRow(
+            icon = Icons.Outlined.Timer,
+            title = "Temporizadores y Cronómetros",
+            checked = timers,
+            onCheckedChange = { onToggle(null, null, null, null, null, null, it) }
+        )
+    }
+}
+
+@Composable
+private fun ModuleToggleRow(
+    icon: ImageVector,
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = if (checked) NothingRed else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = NothingRed
+            )
+        )
+    }
+}
+
+@Composable
+private fun ArchitecturePillarsFooter() {
+    NothingCard {
+        NothingSectionHeader(title = "Privacidad y Eficiencia")
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "• Sin permiso INTERNET: ningún dato sale del teléfono.\n" +
+                "• Sin polling ni servicio permanente: solo reacciona a eventos del sistema.\n" +
+                "• Overlay desmontado completamente en inactividad.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
