@@ -1,6 +1,7 @@
 package com.fyno.nothing_island.ui.home
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -18,6 +20,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -58,6 +63,9 @@ import kotlin.math.roundToInt
 
 fun LazyListScope.geometryConfiguratorItems(
     settings: IslandSettings,
+    accessibilityReady: Boolean,
+    positionGuideActive: Boolean,
+    onTogglePositionGuide: (Boolean) -> Unit,
     onUpdateGeometry: (
         offsetXdp: Int?,
         offsetYdp: Int?,
@@ -75,7 +83,7 @@ fun LazyListScope.geometryConfiguratorItems(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 NothingSectionHeader(
-                    title = "Vista Previa de Posición",
+                    title = "Guía de Posición Real",
                     modifier = Modifier.weight(1f),
                     accentDot = true
                 )
@@ -87,39 +95,150 @@ fun LazyListScope.geometryConfiguratorItems(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Simulated top phone bezel with live cutout alignment and offset preview
+            // Blueprint calibration box with grid, punch-hole marker, and live X/Y guide lines
             val previewAlignment = when (settings.cutoutAlignment) {
                 CutoutAlignment.LEFT -> Alignment.TopStart
                 CutoutAlignment.CENTER -> Alignment.TopCenter
                 CutoutAlignment.RIGHT -> Alignment.TopEnd
             }
+            val gridColor = MaterialTheme.colorScheme.outline
+            val scaledOffsetX = (settings.offsetXdp / 2.5f).coerceIn(-64f, 64f)
+            val scaledOffsetY = (settings.offsetYdp * 0.75f).coerceIn(0f, 68f)
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(112.dp)
+                    .height(136.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                contentAlignment = previewAlignment
             ) {
-                IslandPreviewPill(
-                    enabled = settings.islandEnabled,
-                    widthDp = settings.pillWidthDp,
-                    heightDp = settings.pillHeightDp,
-                    modifier = Modifier.offset(
-                        x = (settings.offsetXdp / 4).dp,
-                        y = (settings.offsetYdp / 2).dp
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val step = 16.dp.toPx()
+                    var gx = step
+                    while (gx < size.width) {
+                        var gy = step
+                        while (gy < size.height) {
+                            drawCircle(
+                                color = gridColor.copy(alpha = 0.45f),
+                                radius = 1.dp.toPx(),
+                                center = Offset(gx, gy)
+                            )
+                            gy += step
+                        }
+                        gx += step
+                    }
+
+                    val anchorX = when (settings.cutoutAlignment) {
+                        CutoutAlignment.LEFT -> 28.dp.toPx()
+                        CutoutAlignment.CENTER -> size.width / 2f
+                        CutoutAlignment.RIGHT -> size.width - 28.dp.toPx()
+                    }
+                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+
+                    // Vertical reference axis for selected alignment
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(anchorX, 0f),
+                        end = Offset(anchorX, size.height),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = dashEffect
                     )
-                )
+
+                    // Camera punch-hole reference marker at top bezel
+                    val cameraY = 14.dp.toPx()
+                    drawCircle(
+                        color = Color(0xFF0A0A0C),
+                        radius = 6.dp.toPx(),
+                        center = Offset(anchorX, cameraY)
+                    )
+                    drawCircle(
+                        color = gridColor,
+                        radius = 6.dp.toPx(),
+                        center = Offset(anchorX, cameraY),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+                    )
+
+                    // Red live offset guide vectors (Y from top bezel, X from anchor)
+                    val targetY = 8.dp.toPx() + scaledOffsetY.dp.toPx()
+                    val targetX = (anchorX + scaledOffsetX.dp.toPx()).coerceIn(12f, size.width - 12f)
+                    if (targetY > 2f) {
+                        drawLine(
+                            color = NothingRed.copy(alpha = 0.85f),
+                            start = Offset(anchorX, 0f),
+                            end = Offset(anchorX, targetY),
+                            strokeWidth = 1.5.dp.toPx()
+                        )
+                    }
+                    if (kotlin.math.abs(targetX - anchorX) > 2f) {
+                        drawLine(
+                            color = NothingRed.copy(alpha = 0.85f),
+                            start = Offset(anchorX, targetY),
+                            end = Offset(targetX, targetY),
+                            strokeWidth = 1.5.dp.toPx()
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    contentAlignment = previewAlignment
+                ) {
+                    IslandPreviewPill(
+                        enabled = settings.islandEnabled,
+                        widthDp = settings.pillWidthDp,
+                        heightDp = settings.pillHeightDp,
+                        modifier = Modifier.offset(
+                            x = scaledOffsetX.dp,
+                            y = scaledOffsetY.dp
+                        )
+                    )
+                }
+
+                // Bottom-right live coordinate badge
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
+                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "X ${if (settings.offsetXdp >= 0) "+" else ""}${settings.offsetXdp}dp",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NothingRed
+                    )
+                    Text(
+                        text = "Y ${settings.offsetYdp}dp",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "Alineación: ${settings.cutoutAlignment.name} · X ${settings.offsetXdp}dp · Y ${settings.offsetYdp}dp",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Spacer(modifier = Modifier.height(14.dp))
+            DotMatrixDivider()
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (accessibilityReady && settings.islandEnabled) {
+                NothingSettingToggleRow(
+                    title = "Mostrar guía real arriba",
+                    description = "Mantiene la isla visible en tu pantalla mientras mueves los controles para clavarla sobre la cámara.",
+                    checked = positionGuideActive,
+                    onCheckedChange = onTogglePositionGuide
+                )
+            } else {
+                Text(
+                    text = "Activa el Servicio de Accesibilidad en la pestaña INICIO para ver la guía real en vivo sobre tu cámara.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 

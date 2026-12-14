@@ -5,7 +5,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -44,6 +46,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -58,6 +63,8 @@ import com.fyno.nothing_island.ui.components.IslandPreviewPill
 import com.fyno.nothing_island.ui.components.NothingCard
 import com.fyno.nothing_island.ui.components.NothingSectionHeader
 import com.fyno.nothing_island.ui.components.NothingStatusBadge
+import com.fyno.nothing_island.ui.theme.LiquidGlassBackdrop
+import com.fyno.nothing_island.ui.theme.LocalIsLiquidGlass
 import com.fyno.nothing_island.ui.theme.NothingAmberWarn
 import com.fyno.nothing_island.ui.theme.NothingGreenOk
 import com.fyno.nothing_island.ui.theme.NothingRed
@@ -79,10 +86,22 @@ fun HomeScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedTab by rememberSaveable { mutableStateOf(ConfiguratorTab.HOME) }
 
-    LaunchedEffect(selectedTab) {
+    LaunchedEffect(selectedTab, uiState.permissions.accessibilityEnabled, uiState.settings.islandEnabled) {
         if (selectedTab == ConfiguratorTab.APPS) {
             viewModel.loadInstalledAppsIfNeeded()
         }
+        if (selectedTab == ConfiguratorTab.DESIGN &&
+            uiState.permissions.accessibilityEnabled &&
+            uiState.settings.islandEnabled
+        ) {
+            viewModel.setPositionGuideVisible(true)
+        } else if (selectedTab != ConfiguratorTab.DESIGN) {
+            viewModel.setPositionGuideVisible(false)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { viewModel.setPositionGuideVisible(false) }
     }
 
     val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
@@ -101,10 +120,32 @@ fun HomeScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val isLiquidGlass = LocalIsLiquidGlass.current
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = if (isLiquidGlass) Color.Transparent else MaterialTheme.colorScheme.background
     ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (isLiquidGlass) {
+                        Modifier.background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF1D2638),
+                                    Color(0xFF0E1420),
+                                    LiquidGlassBackdrop
+                                ),
+                                center = Offset(220f, 180f),
+                                radius = 1200f
+                            )
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -139,7 +180,7 @@ fun HomeScreen(
                             onToggleEnabled = viewModel::setIslandEnabled,
                             onTestNotification = viewModel::triggerSampleNotification,
                             onTestMedia = viewModel::triggerSampleMedia,
-                            onTestCharging = viewModel::triggerSampleCharging,
+                            onTestStopwatch = viewModel::triggerSampleStopwatch,
                             onClearPreview = viewModel::clearPreviewIsland
                         )
                     }
@@ -184,6 +225,9 @@ fun HomeScreen(
                 ConfiguratorTab.DESIGN -> {
                     geometryConfiguratorItems(
                         settings = uiState.settings,
+                        accessibilityReady = uiState.permissions.accessibilityEnabled,
+                        positionGuideActive = uiState.positionGuideActive,
+                        onTogglePositionGuide = viewModel::setPositionGuideVisible,
                         onUpdateGeometry = viewModel::updateGeometry,
                         onResetGeometry = viewModel::resetGeometry
                     )
@@ -211,6 +255,7 @@ fun HomeScreen(
                     )
                 }
             }
+        }
         }
     }
 }
@@ -245,7 +290,8 @@ private fun HeaderSection(
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AppThemeMode.entries.forEach { mode ->
@@ -253,13 +299,15 @@ private fun HeaderSection(
                 val label = when (mode) {
                     AppThemeMode.DARK -> "OSCURO"
                     AppThemeMode.LIGHT -> "CLARO"
+                    AppThemeMode.LIQUID_GLASS -> "CRISTAL"
                     AppThemeMode.SYSTEM -> "AUTO"
                 }
                 if (selected) {
                     Button(
                         onClick = { onThemeSelected(mode) },
+                        modifier = Modifier.weight(1f),
                         shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = NothingRed,
                             contentColor = MaterialTheme.colorScheme.onPrimary
@@ -270,9 +318,10 @@ private fun HeaderSection(
                 } else {
                     OutlinedButton(
                         onClick = { onThemeSelected(mode) },
+                        modifier = Modifier.weight(1f),
                         shape = CircleShape,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = label,
@@ -340,7 +389,7 @@ private fun IslandStatusHeroCard(
     onToggleEnabled: (Boolean) -> Unit,
     onTestNotification: () -> Unit,
     onTestMedia: () -> Unit,
-    onTestCharging: () -> Unit,
+    onTestStopwatch: () -> Unit,
     onClearPreview: () -> Unit
 ) {
     NothingCard {
@@ -427,14 +476,14 @@ private fun IslandStatusHeroCard(
                         )
                     }
                     OutlinedButton(
-                        onClick = onTestCharging,
+                        onClick = onTestStopwatch,
                         modifier = Modifier.weight(1f),
                         shape = CircleShape,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = "CARGA",
+                            text = "CRONO",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )

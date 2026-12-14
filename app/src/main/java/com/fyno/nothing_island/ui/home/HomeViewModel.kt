@@ -34,6 +34,7 @@ data class HomeUiState(
     val settings: IslandSettings = IslandSettings(),
     val permissions: PermissionSnapshot = PermissionSnapshot(),
     val activeOverlayTitle: String? = null,
+    val positionGuideActive: Boolean = false,
     val installedApps: List<InstalledAppInfo> = emptyList(),
     val appsLoading: Boolean = false,
     val appSearchQuery: String = ""
@@ -73,6 +74,7 @@ class HomeViewModel(
             settings = settings,
             permissions = permissions,
             activeOverlayTitle = if (islandState.isVisible) islandState.currentEvent?.title else null,
+            positionGuideActive = islandState.activeEvents.any { it.id == CALIBRATION_GUIDE_ID },
             installedApps = apps,
             appsLoading = loading,
             appSearchQuery = query
@@ -233,7 +235,9 @@ class HomeViewModel(
                 subtitle = "Sesión local de prueba",
                 compactLabel = "PLAYING",
                 badge = IslandBadgeType.MUSIC,
+                accentHighlight = true,
                 isPersistent = true,
+                isPlaying = true,
                 timestampMs = System.currentTimeMillis(),
                 actions = listOf(
                     IslandAction(
@@ -272,7 +276,59 @@ class HomeViewModel(
         )
     }
 
+    fun triggerSampleStopwatch() {
+        IslandRuntime.manager.postEvent(
+            IslandEvent(
+                id = "demo-stopwatch",
+                type = IslandEventType.TIMER,
+                title = "Cronómetro",
+                subtitle = "En marcha",
+                compactLabel = "00:00",
+                badge = IslandBadgeType.TIMER,
+                accentHighlight = true,
+                isPersistent = true,
+                chronometerBaseMs = System.currentTimeMillis(),
+                chronometerCountDown = false,
+                timestampMs = System.currentTimeMillis(),
+                actions = listOf(
+                    IslandAction(
+                        id = "demo-stopwatch-stop",
+                        label = "Detener",
+                        icon = IslandActionIcon.PAUSE,
+                        onClick = { IslandRuntime.manager.removeEvent("demo-stopwatch") }
+                    )
+                )
+            )
+        )
+    }
+
+    fun setPositionGuideVisible(visible: Boolean) {
+        if (visible) {
+            val s = uiState.value.settings
+            IslandRuntime.manager.postEvent(
+                IslandEvent(
+                    id = CALIBRATION_GUIDE_ID,
+                    type = IslandEventType.TIMER,
+                    title = "Guía de posición",
+                    subtitle = "X ${s.offsetXdp}dp · Y ${s.offsetYdp}dp · ${s.pillWidthDp}×${s.pillHeightDp}dp",
+                    compactLabel = "GUÍA · X${s.offsetXdp} Y${s.offsetYdp}",
+                    badge = IslandBadgeType.NOTIFICATION,
+                    accentHighlight = true,
+                    priority = 120,
+                    isPersistent = true,
+                    timestampMs = System.currentTimeMillis()
+                )
+            )
+        } else {
+            IslandRuntime.manager.removeEvent(CALIBRATION_GUIDE_ID)
+        }
+    }
+
     fun clearPreviewIsland() {
         IslandRuntime.manager.clearAll()
+    }
+
+    companion object {
+        const val CALIBRATION_GUIDE_ID = "calibration-position-guide"
     }
 }
