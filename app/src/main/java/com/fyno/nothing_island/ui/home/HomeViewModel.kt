@@ -139,6 +139,18 @@ class HomeViewModel(
         viewModelScope.launch { repository.setThemeMode(mode) }
     }
 
+    fun updateCustomThemeColors(
+        backgroundColorArgb: Int? = null,
+        accentColorArgb: Int? = null
+    ) {
+        viewModelScope.launch {
+            repository.updateCustomThemeColors(
+                backgroundColorArgb = backgroundColorArgb,
+                accentColorArgb = accentColorArgb
+            )
+        }
+    }
+
     fun updateGeometry(
         offsetXdp: Int? = null,
         offsetYdp: Int? = null,

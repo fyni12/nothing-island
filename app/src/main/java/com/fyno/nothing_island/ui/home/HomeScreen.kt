@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fyno.nothing_island.data.model.AppThemeMode
 import com.fyno.nothing_island.system.PermissionStatusChecker
+import com.fyno.nothing_island.ui.components.CustomThemeColorPickerCard
 import com.fyno.nothing_island.ui.components.DotMatrixDivider
 import com.fyno.nothing_island.ui.components.IslandPreviewPill
 import com.fyno.nothing_island.ui.components.NothingCard
@@ -175,6 +176,23 @@ fun HomeScreen(
                     themeMode = uiState.settings.themeMode,
                     onThemeSelected = viewModel::setThemeMode
                 )
+            }
+
+            if (uiState.settings.themeMode == AppThemeMode.CUSTOM &&
+                (selectedTab == ConfiguratorTab.HOME || selectedTab == ConfiguratorTab.DESIGN)
+            ) {
+                item {
+                    CustomThemeColorPickerCard(
+                        backgroundColorArgb = uiState.settings.customBackgroundColorArgb,
+                        accentColorArgb = uiState.settings.customAccentColorArgb,
+                        onBackgroundColorChange = { bg ->
+                            viewModel.updateCustomThemeColors(backgroundColorArgb = bg)
+                        },
+                        onAccentColorChange = { accent ->
+                            viewModel.updateCustomThemeColors(accentColorArgb = accent)
+                        }
+                    )
+                }
             }
 
             item {
@@ -329,13 +347,13 @@ private fun HeaderSection(
             }
             NothingStatusBadge(
                 label = "V1.0",
-                dotColor = NothingRed
+                dotColor = MaterialTheme.colorScheme.primary
             )
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AppThemeMode.entries.forEach { mode ->
@@ -345,19 +363,20 @@ private fun HeaderSection(
                     AppThemeMode.LIGHT -> "CLARO"
                     AppThemeMode.LIQUID_GLASS -> "CRISTAL"
                     AppThemeMode.SYSTEM -> "AUTO"
+                    AppThemeMode.CUSTOM -> "COLOR"
                 }
                 if (selected) {
                     Button(
                         onClick = { onThemeSelected(mode) },
                         modifier = Modifier.weight(1f),
                         shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = NothingRed,
+                            containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         )
                     ) {
-                        Text(text = label, style = MaterialTheme.typography.labelSmall)
+                        Text(text = label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 } else {
                     OutlinedButton(
@@ -365,12 +384,13 @@ private fun HeaderSection(
                         modifier = Modifier.weight(1f),
                         shape = CircleShape,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
                 }
