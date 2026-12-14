@@ -158,10 +158,20 @@ fun IslandOverlayContent(
 
     val compactWidth = settings.pillWidthDp.coerceIn(88, 260).dp
     val compactHeight = settings.pillHeightDp.coerceIn(24, 56).dp
-    val showActions = event.actions.isNotEmpty() && !redactSensitive
-    val expandedHeight = if (showActions) 158.dp else 118.dp
+    val showActions = settings.showExpandedActions && event.actions.isNotEmpty() && !redactSensitive
+    val showFooterRow = settings.showExpandedFooterHint || state.activeEvents.size > 1
+    val expandedTopPadding = settings.expandedTopPaddingDp.coerceIn(12, 56)
+    val fontScale = settings.expandedFontScale.coerceIn(0.85f, 1.25f)
+    val fontExtraDp = ((fontScale - 1.0f).coerceAtLeast(0f) * 32f).toInt()
+    val expandedHeight = (
+        expandedTopPadding +
+            74 +
+            (if (showActions) 42 else 0) +
+            (if (showFooterRow) 20 else 0) +
+            fontExtraDp
+        ).dp
 
-    val targetWidth = if (expanded) 336.dp else compactWidth
+    val targetWidth = if (expanded) settings.expandedWidthDp.coerceIn(260, 360).dp else compactWidth
     val targetHeight = if (expanded) expandedHeight else compactHeight
     val targetCorner = if (expanded) {
         settings.expandedCornerRadiusDp.coerceIn(14, 36).dp
@@ -343,6 +353,10 @@ fun IslandOverlayContent(
                         accentColor = accentColor,
                         mediaVisualStyle = settings.mediaVisualStyle,
                         redactSensitive = redactSensitive,
+                        topPaddingDp = expandedTopPadding.dp,
+                        fontScale = fontScale,
+                        showActions = showActions,
+                        showFooterHint = settings.showExpandedFooterHint,
                         onCollapse = {
                             triggerHaptic()
                             onCollapse()
@@ -655,6 +669,10 @@ private fun ExpandedIslandBody(
     accentColor: Color,
     mediaVisualStyle: MediaVisualStyle,
     redactSensitive: Boolean,
+    topPaddingDp: Dp,
+    fontScale: Float,
+    showActions: Boolean,
+    showFooterHint: Boolean,
     onCollapse: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -668,7 +686,7 @@ private fun ExpandedIslandBody(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(start = 16.dp, end = 16.dp, top = topPaddingDp, bottom = 14.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
@@ -712,7 +730,7 @@ private fun ExpandedIslandBody(
                         text = displayTitle,
                         fontFamily = NothingDotFontFamily,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
+                        fontSize = (12f * fontScale).sp,
                         letterSpacing = 0.9.sp,
                         color = NothingTextPrimaryDark,
                         maxLines = 1,
@@ -724,7 +742,7 @@ private fun ExpandedIslandBody(
                             text = timerDisplayText,
                             fontFamily = NothingDotFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
+                            fontSize = (20f * fontScale).sp,
                             letterSpacing = 1.4.sp,
                             color = accentColor,
                             maxLines = 1
@@ -734,7 +752,7 @@ private fun ExpandedIslandBody(
                         Text(
                             text = displaySubtitle,
                             fontFamily = NothingBodyFontFamily,
-                            fontSize = 13.sp,
+                            fontSize = (13f * fontScale).sp,
                             color = NothingTextSecondaryDark,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -762,7 +780,7 @@ private fun ExpandedIslandBody(
             }
         }
 
-        if (event.actions.isNotEmpty() && !redactSensitive) {
+        if (showActions) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -778,36 +796,42 @@ private fun ExpandedIslandBody(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = if (event.onOpen != null) "TOCA PARA ABRIR · TOCA FUERA PARA CERRAR" else "TOCA FUERA PARA CERRAR",
-                fontFamily = NothingDotFontFamily,
-                fontSize = 9.sp,
-                letterSpacing = 0.8.sp,
-                color = NothingTextSecondaryDark,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onCollapse)
-            )
+        if (showFooterHint || eventCount > 1) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (showFooterHint) {
+                    Text(
+                        text = if (event.onOpen != null) "TOCA PARA ABRIR · TOCA FUERA PARA CERRAR" else "TOCA FUERA PARA CERRAR",
+                        fontFamily = NothingDotFontFamily,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.8.sp,
+                        color = NothingTextSecondaryDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(onClick = onCollapse)
+                    )
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
 
-            if (eventCount > 1) {
-                Spacer(modifier = Modifier.width(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    repeat(eventCount) { index ->
-                        Box(
-                            modifier = Modifier
-                                .size(if (index == currentIndex) 6.dp else 4.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (index == currentIndex) accentColor else NothingBorderDark
-                                )
-                        )
+                if (eventCount > 1) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        repeat(eventCount) { index ->
+                            Box(
+                                modifier = Modifier
+                                    .size(if (index == currentIndex) 6.dp else 4.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (index == currentIndex) accentColor else NothingBorderDark
+                                    )
+                            )
+                        }
                     }
                 }
             }

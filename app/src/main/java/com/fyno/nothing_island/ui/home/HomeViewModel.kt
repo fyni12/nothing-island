@@ -169,6 +169,24 @@ class HomeViewModel(
         }
     }
 
+    fun updateExpandedLayout(
+        expandedTopPaddingDp: Int? = null,
+        expandedWidthDp: Int? = null,
+        expandedFontScale: Float? = null,
+        showExpandedActions: Boolean? = null,
+        showExpandedFooterHint: Boolean? = null
+    ) {
+        viewModelScope.launch {
+            repository.updateExpandedLayout(
+                expandedTopPaddingDp = expandedTopPaddingDp,
+                expandedWidthDp = expandedWidthDp,
+                expandedFontScale = expandedFontScale,
+                showExpandedActions = showExpandedActions,
+                showExpandedFooterHint = showExpandedFooterHint
+            )
+        }
+    }
+
     fun updateInteractions(
         collapseOnOutsideTouch: Boolean? = null,
         hapticFeedbackEnabled: Boolean? = null,

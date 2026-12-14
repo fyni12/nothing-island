@@ -296,8 +296,8 @@ class IslandWindowController(
     ).roundToInt()
 
     companion object {
-        private const val EXPANDED_WINDOW_WIDTH_DP = 352
-        private const val EXPANDED_WINDOW_HEIGHT_DP = 192
+        private const val EXPANDED_WINDOW_WIDTH_DP = 376
+        private const val EXPANDED_WINDOW_HEIGHT_DP = 228
         private const val SHRINK_SETTLE_DELAY_MS = 420L
         private const val LIQUID_GLASS_BLUR_RADIUS_PX = 36
     }
