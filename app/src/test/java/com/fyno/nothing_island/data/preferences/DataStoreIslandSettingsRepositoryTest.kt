@@ -124,4 +124,20 @@ class DataStoreIslandSettingsRepositoryTest {
         repository.setPeekDurationSec(0)
         assertEquals(1, repository.settings.first().peekDurationSec)
     }
+
+    @Test
+    fun persistsCustomThemeColorsAndMode() = runTest(UnconfinedTestDispatcher()) {
+        val repository = createRepository(this)
+
+        repository.setThemeMode(AppThemeMode.CUSTOM)
+        repository.updateCustomThemeColors(
+            backgroundColorArgb = 0xFF140E1F.toInt(),
+            accentColorArgb = 0xFFA855F7.toInt()
+        )
+
+        val updated = repository.settings.first()
+        assertEquals(AppThemeMode.CUSTOM, updated.themeMode)
+        assertEquals(0xFF140E1F.toInt(), updated.customBackgroundColorArgb)
+        assertEquals(0xFFA855F7.toInt(), updated.customAccentColorArgb)
+    }
 }
