@@ -23,7 +23,8 @@
   <a href="#-temas-y-configurador">Temas y Diseño</a> •
   <a href="#-gestos-e-interacciones">Gestos</a> •
   <a href="#-arquitectura">Arquitectura</a> •
-  <a href="#-compilación-y-tests">Compilación</a>
+  <a href="#-compilación-y-tests">Compilación</a> •
+  <a href="#-troubleshooting">Troubleshooting</a>
 </p>
 
 ---
@@ -127,6 +128,26 @@ Para consultar todas las decisiones de arquitectura y el registro completo de hi
 # Compilar APK de release
 .\gradlew.bat assembleRelease
 ```
+
+---
+
+## ● Troubleshooting
+
+<details>
+<summary><strong>¿Cómo ocultar las burbujas flotantes por defecto de Android cuando uso el modo Peek?</strong></summary>
+
+<br/>
+
+La opción para desactivar los banners emergentes de Android **no aparece en la pantalla principal de notificaciones de cada app**: hay que entrar dentro de una **categoría/canal** concreta.
+
+1. Abre los ajustes de notificaciones de la app (puedes usar el acceso directo en la pestaña **APPS → PEEK** dentro de Nothing Island).
+2. Baja hasta la lista de categorías/canales y **toca sobre el nombre del canal** (no sobre el interruptor), por ejemplo en WhatsApp:
+   - *Notificaciones de mensajes* / **Message notifications**
+   - *Notificaciones de grupos* / **Group notifications**
+3. Dentro de ese canal, desactiva **"Mostrar en pantalla"** (en inglés: **"Pop on screen"** o **"Floating notifications"**).
+   - *Nota:* asegúrate de mantener el canal en **Predeterminado / Default** (y no en *Silencio / Silent*) si quieres que siga sonando o vibrando normalmente.
+
+</details>
 
 ---
 
