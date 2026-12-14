@@ -50,6 +50,13 @@ interface IslandSettingsRepository {
         mediaVisualStyle: MediaVisualStyle? = null,
         showMediaVisualizer: Boolean? = null
     )
+    suspend fun updateExpandedLayout(
+        expandedTopPaddingDp: Int? = null,
+        expandedWidthDp: Int? = null,
+        expandedFontScale: Float? = null,
+        showExpandedActions: Boolean? = null,
+        showExpandedFooterHint: Boolean? = null
+    )
     suspend fun updateInteractions(
         collapseOnOutsideTouch: Boolean? = null,
         hapticFeedbackEnabled: Boolean? = null,
@@ -142,6 +149,22 @@ class DataStoreIslandSettingsRepository(
             islandOpacity?.let { prefs[Keys.ISLAND_OPACITY] = it.coerceIn(0.60f, 1.0f) }
             mediaVisualStyle?.let { prefs[Keys.MEDIA_VISUAL_STYLE] = it.name }
             showMediaVisualizer?.let { prefs[Keys.SHOW_MEDIA_VISUALIZER] = it }
+        }
+    }
+
+    override suspend fun updateExpandedLayout(
+        expandedTopPaddingDp: Int?,
+        expandedWidthDp: Int?,
+        expandedFontScale: Float?,
+        showExpandedActions: Boolean?,
+        showExpandedFooterHint: Boolean?
+    ) {
+        dataStore.edit { prefs ->
+            expandedTopPaddingDp?.let { prefs[Keys.EXPANDED_TOP_PADDING_DP] = it.coerceIn(12, 56) }
+            expandedWidthDp?.let { prefs[Keys.EXPANDED_WIDTH_DP] = it.coerceIn(260, 360) }
+            expandedFontScale?.let { prefs[Keys.EXPANDED_FONT_SCALE] = it.coerceIn(0.85f, 1.25f) }
+            showExpandedActions?.let { prefs[Keys.SHOW_EXPANDED_ACTIONS] = it }
+            showExpandedFooterHint?.let { prefs[Keys.SHOW_EXPANDED_FOOTER_HINT] = it }
         }
     }
 
@@ -260,6 +283,11 @@ class DataStoreIslandSettingsRepository(
             mediaVisualStyle = prefs[Keys.MEDIA_VISUAL_STYLE]?.let { parseEnum(it, defaults.mediaVisualStyle) }
                 ?: defaults.mediaVisualStyle,
             showMediaVisualizer = prefs[Keys.SHOW_MEDIA_VISUALIZER] ?: defaults.showMediaVisualizer,
+            expandedTopPaddingDp = prefs[Keys.EXPANDED_TOP_PADDING_DP] ?: defaults.expandedTopPaddingDp,
+            expandedWidthDp = prefs[Keys.EXPANDED_WIDTH_DP] ?: defaults.expandedWidthDp,
+            expandedFontScale = prefs[Keys.EXPANDED_FONT_SCALE] ?: defaults.expandedFontScale,
+            showExpandedActions = prefs[Keys.SHOW_EXPANDED_ACTIONS] ?: defaults.showExpandedActions,
+            showExpandedFooterHint = prefs[Keys.SHOW_EXPANDED_FOOTER_HINT] ?: defaults.showExpandedFooterHint,
             collapseOnOutsideTouch = prefs[Keys.COLLAPSE_ON_OUTSIDE_TOUCH] ?: defaults.collapseOnOutsideTouch,
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: defaults.hapticFeedbackEnabled,
             compactLongPressAction = prefs[Keys.COMPACT_LONG_PRESS_ACTION]?.let {
@@ -312,6 +340,11 @@ class DataStoreIslandSettingsRepository(
         val ISLAND_OPACITY = floatPreferencesKey("island_opacity")
         val MEDIA_VISUAL_STYLE = stringPreferencesKey("media_visual_style")
         val SHOW_MEDIA_VISUALIZER = booleanPreferencesKey("show_media_visualizer")
+        val EXPANDED_TOP_PADDING_DP = intPreferencesKey("expanded_top_padding_dp")
+        val EXPANDED_WIDTH_DP = intPreferencesKey("expanded_width_dp")
+        val EXPANDED_FONT_SCALE = floatPreferencesKey("expanded_font_scale")
+        val SHOW_EXPANDED_ACTIONS = booleanPreferencesKey("show_expanded_actions")
+        val SHOW_EXPANDED_FOOTER_HINT = booleanPreferencesKey("show_expanded_footer_hint")
         val COLLAPSE_ON_OUTSIDE_TOUCH = booleanPreferencesKey("collapse_on_outside_touch")
         val HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
         val COMPACT_LONG_PRESS_ACTION = stringPreferencesKey("compact_long_press_action")

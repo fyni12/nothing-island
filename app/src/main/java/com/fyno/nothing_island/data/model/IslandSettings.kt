@@ -74,6 +74,12 @@ data class IslandSettings(
     val islandOpacity: Float = 1.0f,
     val mediaVisualStyle: MediaVisualStyle = MediaVisualStyle.SPINNING_VINYL,
     val showMediaVisualizer: Boolean = true,
+    // Expanded card layout (calibrated so text sits cleanly below the front camera punch-hole)
+    val expandedTopPaddingDp: Int = 34,
+    val expandedWidthDp: Int = 336,
+    val expandedFontScale: Float = 1.0f,
+    val showExpandedActions: Boolean = true,
+    val showExpandedFooterHint: Boolean = true,
     // Interactions & gestures
     val collapseOnOutsideTouch: Boolean = true,
     val hapticFeedbackEnabled: Boolean = true,
