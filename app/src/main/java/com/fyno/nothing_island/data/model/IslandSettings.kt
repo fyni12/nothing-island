@@ -19,6 +19,45 @@ enum class AnimationStyle {
     MINIMAL_POWER_SAVE
 }
 
+enum class AccentColorPreset {
+    NOTHING_RED,
+    PURE_WHITE,
+    ELECTRIC_BLUE,
+    MATRIX_GREEN,
+    AMBER,
+    DYNAMIC_ARTWORK
+}
+
+enum class IslandBorderStyle {
+    SUBTLE,
+    ACCENT_GLOW,
+    NONE
+}
+
+enum class MediaVisualStyle {
+    SPINNING_VINYL,
+    STATIC_ARTWORK,
+    MINIMAL_ICON
+}
+
+enum class CompactLongPressAction {
+    OPEN_APP,
+    DISMISS,
+    NONE
+}
+
+enum class HorizontalSwipeAction {
+    CYCLE_OR_DISMISS,
+    DISMISS_ONLY,
+    DISABLED
+}
+
+enum class CompactRightIndicator {
+    AUTO,
+    DOT_ONLY,
+    CLEAN
+}
+
 data class IslandSettings(
     val islandEnabled: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
@@ -28,6 +67,22 @@ data class IslandSettings(
     val pillWidthDp: Int = 125,
     val pillHeightDp: Int = 29,
     val cutoutAlignment: CutoutAlignment = CutoutAlignment.CENTER,
+    // Appearance & aesthetics
+    val accentColorPreset: AccentColorPreset = AccentColorPreset.NOTHING_RED,
+    val borderStyle: IslandBorderStyle = IslandBorderStyle.SUBTLE,
+    val expandedCornerRadiusDp: Int = 26,
+    val islandOpacity: Float = 1.0f,
+    val mediaVisualStyle: MediaVisualStyle = MediaVisualStyle.SPINNING_VINYL,
+    val showMediaVisualizer: Boolean = true,
+    // Interactions & gestures
+    val collapseOnOutsideTouch: Boolean = true,
+    val hapticFeedbackEnabled: Boolean = true,
+    val compactLongPressAction: CompactLongPressAction = CompactLongPressAction.OPEN_APP,
+    val horizontalSwipeAction: HorizontalSwipeAction = HorizontalSwipeAction.CYCLE_OR_DISMISS,
+    val expandedAutoCollapseSec: Int = 0,
+    // Privacy & compact display
+    val hideSensitiveOnLockScreen: Boolean = false,
+    val compactRightIndicator: CompactRightIndicator = CompactRightIndicator.AUTO,
     // Animations & power
     val animationStyle: AnimationStyle = AnimationStyle.FLUID_SPRING,
     val animationSpeed: Float = 1.0f,
