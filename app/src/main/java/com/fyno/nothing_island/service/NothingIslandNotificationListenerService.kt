@@ -15,12 +15,19 @@ import android.widget.Chronometer
 import android.widget.FrameLayout
 import android.widget.RemoteViews
 import android.widget.TextView
+import com.fyno.nothing_island.data.preferences.DataStoreIslandSettingsRepository
 import com.fyno.nothing_island.island.IslandEventType
 import com.fyno.nothing_island.island.IslandRuntime
 import com.fyno.nothing_island.service.media.MediaSessionObserver
 import com.fyno.nothing_island.service.notification.NotificationActionRecord
 import com.fyno.nothing_island.service.notification.NotificationEventMapper
 import com.fyno.nothing_island.service.notification.NotificationRecord
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -36,9 +43,54 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
 
     private val appNameCache = ConcurrentHashMap<String, String>()
     private var mediaSessionObserver: MediaSessionObserver? = null
+    private var serviceScope: CoroutineScope? = null
+    @Volatile
+    private var islandEnabled = true
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        serviceScope?.cancel()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        serviceScope = scope
+
+        val settingsRepository = DataStoreIslandSettingsRepository(applicationContext)
+        scope.launch {
+            settingsRepository.settings.collectLatest { settings ->
+                islandEnabled = settings.islandEnabled
+                IslandRuntime.manager.updateSettings(settings)
+                if (settings.islandEnabled) {
+                    startMediaObserverIfNeeded()
+                    syncOngoingCallsAndTimers()
+                } else {
+                    stopMediaObserver()
+                }
+            }
+        }
+    }
+
+    override fun onListenerDisconnected() {
+        stopMediaObserver()
+        serviceScope?.cancel()
+        serviceScope = null
+        if (islandEnabled) {
+            ServiceStartupCoordinator.requestNotificationListenerRebindIfNeeded(
+                context = applicationContext,
+                islandEnabled = true
+            )
+        }
+        super.onListenerDisconnected()
+    }
+
+    override fun onDestroy() {
+        stopMediaObserver()
+        serviceScope?.cancel()
+        serviceScope = null
+        appNameCache.clear()
+        super.onDestroy()
+    }
+
+    private fun startMediaObserverIfNeeded() {
+        if (mediaSessionObserver != null) return
         val observer = MediaSessionObserver(
             context = applicationContext,
             listenerComponent = ComponentName(this, NothingIslandNotificationListenerService::class.java),
@@ -47,21 +99,11 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
         )
         mediaSessionObserver = observer
         observer.start()
-
-        syncOngoingCallsAndTimers()
     }
 
-    override fun onListenerDisconnected() {
+    private fun stopMediaObserver() {
         mediaSessionObserver?.stop()
         mediaSessionObserver = null
-        super.onListenerDisconnected()
-    }
-
-    override fun onDestroy() {
-        mediaSessionObserver?.stop()
-        mediaSessionObserver = null
-        appNameCache.clear()
-        super.onDestroy()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
