@@ -36,6 +36,10 @@ interface IslandSettingsRepository {
     suspend fun setIslandEnabled(enabled: Boolean)
     suspend fun setAutoStartOnBoot(enabled: Boolean)
     suspend fun setThemeMode(mode: AppThemeMode)
+    suspend fun updateCustomThemeColors(
+        backgroundColorArgb: Int? = null,
+        accentColorArgb: Int? = null
+    )
     suspend fun updateGeometry(
         offsetXdp: Int? = null,
         offsetYdp: Int? = null,
@@ -126,6 +130,16 @@ class DataStoreIslandSettingsRepository(
 
     override suspend fun setThemeMode(mode: AppThemeMode) {
         dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    override suspend fun updateCustomThemeColors(
+        backgroundColorArgb: Int?,
+        accentColorArgb: Int?
+    ) {
+        dataStore.edit { prefs ->
+            backgroundColorArgb?.let { prefs[Keys.CUSTOM_BACKGROUND_COLOR_ARGB] = it or 0xFF000000.toInt() }
+            accentColorArgb?.let { prefs[Keys.CUSTOM_ACCENT_COLOR_ARGB] = it or 0xFF000000.toInt() }
+        }
     }
 
     override suspend fun updateGeometry(
@@ -315,6 +329,10 @@ class DataStoreIslandSettingsRepository(
             islandEnabled = prefs[Keys.ISLAND_ENABLED] ?: defaults.islandEnabled,
             autoStartOnBoot = prefs[Keys.AUTO_START_ON_BOOT] ?: defaults.autoStartOnBoot,
             themeMode = prefs[Keys.THEME_MODE]?.let { parseEnum(it, defaults.themeMode) } ?: defaults.themeMode,
+            customBackgroundColorArgb = prefs[Keys.CUSTOM_BACKGROUND_COLOR_ARGB]
+                ?: defaults.customBackgroundColorArgb,
+            customAccentColorArgb = prefs[Keys.CUSTOM_ACCENT_COLOR_ARGB]
+                ?: defaults.customAccentColorArgb,
             offsetXdp = prefs[Keys.OFFSET_X_DP] ?: defaults.offsetXdp,
             offsetYdp = prefs[Keys.OFFSET_Y_DP] ?: defaults.offsetYdp,
             pillWidthDp = prefs[Keys.PILL_WIDTH_DP] ?: defaults.pillWidthDp,
@@ -381,6 +399,8 @@ class DataStoreIslandSettingsRepository(
         val ISLAND_ENABLED = booleanPreferencesKey("island_enabled")
         val AUTO_START_ON_BOOT = booleanPreferencesKey("auto_start_on_boot")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val CUSTOM_BACKGROUND_COLOR_ARGB = intPreferencesKey("custom_background_color_argb")
+        val CUSTOM_ACCENT_COLOR_ARGB = intPreferencesKey("custom_accent_color_argb")
         val OFFSET_X_DP = intPreferencesKey("offset_x_dp")
         val OFFSET_Y_DP = intPreferencesKey("offset_y_dp")
         val PILL_WIDTH_DP = intPreferencesKey("pill_width_dp")
