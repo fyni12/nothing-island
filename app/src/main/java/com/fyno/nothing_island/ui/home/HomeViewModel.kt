@@ -7,6 +7,12 @@ import com.fyno.nothing_island.data.model.AppThemeMode
 import com.fyno.nothing_island.data.model.IslandSettings
 import com.fyno.nothing_island.data.preferences.DataStoreIslandSettingsRepository
 import com.fyno.nothing_island.data.preferences.IslandSettingsRepository
+import com.fyno.nothing_island.island.IslandAction
+import com.fyno.nothing_island.island.IslandActionIcon
+import com.fyno.nothing_island.island.IslandBadgeType
+import com.fyno.nothing_island.island.IslandEvent
+import com.fyno.nothing_island.island.IslandEventType
+import com.fyno.nothing_island.island.IslandRuntime
 import com.fyno.nothing_island.system.PermissionSnapshot
 import com.fyno.nothing_island.system.PermissionStatusChecker
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +24,8 @@ import kotlinx.coroutines.launch
 
 data class HomeUiState(
     val settings: IslandSettings = IslandSettings(),
-    val permissions: PermissionSnapshot = PermissionSnapshot()
+    val permissions: PermissionSnapshot = PermissionSnapshot(),
+    val activeOverlayTitle: String? = null
 )
 
 class HomeViewModel(
@@ -35,9 +42,14 @@ class HomeViewModel(
 
     val uiState: StateFlow<HomeUiState> = combine(
         repository.settings,
-        permissionsFlow
-    ) { settings, permissions ->
-        HomeUiState(settings = settings, permissions = permissions)
+        permissionsFlow,
+        IslandRuntime.manager.state
+    ) { settings, permissions, islandState ->
+        HomeUiState(
+            settings = settings,
+            permissions = permissions,
+            activeOverlayTitle = if (islandState.isVisible) islandState.currentEvent?.title else null
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -76,5 +88,59 @@ class HomeViewModel(
                 timersEnabled = timers
             )
         }
+    }
+
+    fun triggerSampleNotification() {
+        IslandRuntime.manager.postEvent(
+            IslandEvent(
+                id = "demo-notification",
+                type = IslandEventType.NOTIFICATION,
+                title = "Nothing Island",
+                subtitle = "Toca para expandir · desliza para descartar",
+                compactLabel = "PREVIEW",
+                badge = IslandBadgeType.NOTIFICATION,
+                accentHighlight = true,
+                timestampMs = System.currentTimeMillis()
+            )
+        )
+    }
+
+    fun triggerSampleMedia() {
+        IslandRuntime.manager.postEvent(
+            IslandEvent(
+                id = "demo-media",
+                type = IslandEventType.MEDIA,
+                title = "Nothing OS Audio",
+                subtitle = "Sesión local de prueba",
+                compactLabel = "PLAYING",
+                badge = IslandBadgeType.MUSIC,
+                isPersistent = true,
+                timestampMs = System.currentTimeMillis(),
+                actions = listOf(
+                    IslandAction(
+                        id = "demo-prev",
+                        label = "",
+                        icon = IslandActionIcon.PREVIOUS,
+                        onClick = {}
+                    ),
+                    IslandAction(
+                        id = "demo-pause",
+                        label = "Pausa",
+                        icon = IslandActionIcon.PAUSE,
+                        onClick = { IslandRuntime.manager.removeEvent("demo-media") }
+                    ),
+                    IslandAction(
+                        id = "demo-next",
+                        label = "",
+                        icon = IslandActionIcon.NEXT,
+                        onClick = {}
+                    )
+                )
+            )
+        )
+    }
+
+    fun clearPreviewIsland() {
+        IslandRuntime.manager.clearAll()
     }
 }

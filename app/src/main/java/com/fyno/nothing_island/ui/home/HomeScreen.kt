@@ -104,10 +104,15 @@ fun HomeScreen(
             item {
                 IslandStatusHeroCard(
                     enabled = uiState.settings.islandEnabled,
+                    accessibilityReady = uiState.permissions.accessibilityEnabled,
                     corePermissionsReady = uiState.permissions.corePermissionsReady,
+                    activeOverlayTitle = uiState.activeOverlayTitle,
                     pillWidthDp = uiState.settings.pillWidthDp,
                     pillHeightDp = uiState.settings.pillHeightDp,
-                    onToggleEnabled = viewModel::setIslandEnabled
+                    onToggleEnabled = viewModel::setIslandEnabled,
+                    onTestNotification = viewModel::triggerSampleNotification,
+                    onTestMedia = viewModel::triggerSampleMedia,
+                    onClearPreview = viewModel::clearPreviewIsland
                 )
             }
 
@@ -224,10 +229,15 @@ private fun HeaderSection(
 @Composable
 private fun IslandStatusHeroCard(
     enabled: Boolean,
+    accessibilityReady: Boolean,
     corePermissionsReady: Boolean,
+    activeOverlayTitle: String?,
     pillWidthDp: Int,
     pillHeightDp: Int,
-    onToggleEnabled: (Boolean) -> Unit
+    onToggleEnabled: (Boolean) -> Unit,
+    onTestNotification: () -> Unit,
+    onTestMedia: () -> Unit,
+    onClearPreview: () -> Unit
 ) {
     NothingCard {
         Row(
@@ -240,7 +250,9 @@ private fun IslandStatusHeroCard(
                 Text(
                     text = when {
                         !enabled -> "Desactivada manualmente"
+                        activeOverlayTitle != null -> "Activa · $activeOverlayTitle"
                         corePermissionsReady -> "Lista · Desmontada en reposo"
+                        accessibilityReady -> "Overlay listo · Falta acceso a notificaciones"
                         else -> "Faltan permisos del sistema"
                     },
                     style = MaterialTheme.typography.bodyMedium,
@@ -277,6 +289,55 @@ private fun IslandStatusHeroCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            if (enabled && accessibilityReady) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onTestNotification,
+                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "PROBAR AVISO",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onTestMedia,
+                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "PROBAR MÚSICA",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                if (activeOverlayTitle != null) {
+                    OutlinedButton(
+                        onClick = onClearPreview,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, NothingRed),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "OCULTAR ISLA",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NothingRed
+                        )
+                    }
+                }
+            }
         }
     }
 }

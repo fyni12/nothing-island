@@ -63,7 +63,7 @@ Documento vivo que recoge los pilares del proyecto, las decisiones técnicas aco
 | Hito | Rama / PR | Estado | Resumen |
 | :--- | :--- | :--- | :--- |
 | **PR 1 — Base Compose, Tema Nothing, DataStore y Permisos** | `feat/compose-nothing-foundation` | Completado | Configuración de Jetpack Compose, tema Nothing OS (oscuro/claro), modelo de preferencias con DataStore, `MainActivity` y panel guiado de estado/permisos. |
-| **PR 2 — Motor de Overlay e Isla Compose** | `feat/island-overlay-engine` | Pendiente | `AccessibilityService` (`TYPE_ACCESSIBILITY_OVERLAY`), ciclo de vida Compose en `WindowManager`, máquina de estados (desmontado/compacto/expandido), animaciones, gestos y detección de pantalla completa/horizontal/bloqueo. |
+| **PR 2 — Motor de Overlay e Isla Compose** | `feat/island-overlay-engine` | Completado | `AccessibilityService` (`TYPE_ACCESSIBILITY_OVERLAY`), ciclo de vida Compose en `WindowManager`, máquina de estados (desmontado/compacto/expandido), animaciones, gestos y detección de pantalla completa/horizontal/bloqueo. |
 | **PR 3 — Notificaciones, Multimedia, Llamadas y Temporizadores** | `feat/notifications-and-media` | Pendiente | `NotificationListenerService`, previews de notificaciones con filtro de apps ignoradas, controles de reproducción multimedia, llamadas y temporizadores/cronómetros. |
 | **PR 4 — Eventos de Sistema y Configurador Completo** | `feat/system-events-and-configurator` | Pendiente | Eventos de carga, auriculares BT/cable y modo de sonido + pantallas completas del configurador (posición/tamaño con vista previa, animaciones, tiempos, apps ignoradas e interruptores por módulo). |
 
@@ -79,3 +79,12 @@ Documento vivo que recoge los pilares del proyecto, las decisiones técnicas aco
 - Modelo de configuración (`IslandSettings`) y repositorio persistente offline con `DataStore<Preferences>` (`DataStoreIslandSettingsRepository`) + tests unitarios en `DataStoreIslandSettingsRepositoryTest`.
 - `MainActivity`, `PermissionStatusChecker` y `HomeScreen` con panel guiado de permisos, vista previa de la píldora OLED, selector de tema e interruptores por módulo.
 - Verificación: `.\gradlew.bat testDebugUnitTest assembleDebug` ejecutado con éxito (sin permiso `INTERNET` en `AndroidManifest.xml`).
+
+### PR 2 — Motor de Overlay e Isla Compose *(Completado)*
+- Capa de dominio pura y 100% orientada a eventos (`island/IslandEvent.kt`, `island/IslandState.kt`, `island/IslandStateManager.kt`, `IslandRuntime`): prioridades de eventos, persistencia de sesiones multimedia con auto-ocultado opcional, temporizadores cancelables de auto-ocultado, filtrado por módulo/paquetes ignorados y cambio/descarte de eventos simultáneos.
+- Suite de tests unitarios deterministas en `IslandStateManagerTest.kt` (7 escenarios: auto-ocultado, persistencia multimedia con retorno tras notificación, auto-ocultado opcional de música, filtrado, expansión/ciclo entre múltiples eventos, supresión por guardas y descarte).
+- Motor de overlay Compose en `WindowManager` (`overlay/OverlayLifecycleOwner.kt`, `overlay/IslandWindowController.kt`) usando `TYPE_ACCESSIBILITY_OVERLAY` con soporte para recorte de cámara (`LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` / `SHORT_EDGES`) y **desmontado completo del `ComposeView` y su lifecycle cuando pasa a reposo (`HIDDEN`) o queda suprimido**.
+- `NothingIslandAccessibilityService` + `res/xml/accessibility_service_config.xml` (con `canRetrieveWindowContent="false"` por privacidad): escucha `ACTION_SCREEN_OFF`/`ON`/`USER_PRESENT`, cambios de orientación (`landscape`), bloqueo (`KeyguardManager`) y heurística ligera de pantalla completa por ventanas del sistema.
+- Interfaz Compose de la isla en `overlay/ui/IslandOverlayContent.kt` con estética Nothing OS (negro OLED `#000000`, acento `#D71921`, tipografía monospace/dot-matrix), soporte de estilos de animación (`FLUID_SPRING`, `SNAPPY`, `MINIMAL_POWER_SAVE`), acciones inline y gestos (tap para expandir/abrir/colapsar y swipe horizontal para alternar o descartar).
+- Controles locales de prueba (`PROBAR AVISO`, `PROBAR MÚSICA`, `OCULTAR ISLA`) integrados en `HomeScreen` y `HomeViewModel`.
+- Verificación: `.\gradlew.bat testDebugUnitTest assembleDebug --no-daemon --console=plain` ejecutado con éxito (0 advertencias, todos los tests unitarios en verde, sin permiso `INTERNET`).
