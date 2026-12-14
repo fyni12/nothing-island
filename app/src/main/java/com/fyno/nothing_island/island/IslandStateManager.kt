@@ -25,10 +25,24 @@ class IslandStateManager(
     private val _state = MutableStateFlow(IslandState())
     val state: StateFlow<IslandState> = _state.asStateFlow()
 
+    @Volatile
     private var settings: IslandSettings = IslandSettings()
     private var suppression: VisibilitySuppression = VisibilitySuppression()
     private var autoHideJob: Job? = null
     private var expandedAutoCollapseJob: Job? = null
+
+    /**
+     * Fast, lock-free pre-filter for NotificationListenerService so disabled island states
+     * or ignored packages are discarded before inspecting extras or inflating RemoteViews.
+     */
+    fun shouldProcessNotificationPackage(sourcePackage: String): Boolean {
+        val currentSettings = settings
+        if (!currentSettings.islandEnabled) return false
+        if (sourcePackage in currentSettings.ignoredPackages) return false
+        return currentSettings.notificationsEnabled ||
+            currentSettings.callsEnabled ||
+            currentSettings.timersEnabled
+    }
 
     fun updateSettings(newSettings: IslandSettings) {
         settings = newSettings

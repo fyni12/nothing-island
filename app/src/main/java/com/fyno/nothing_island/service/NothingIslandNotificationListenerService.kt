@@ -97,8 +97,18 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
 
     private fun extractRecord(sbn: StatusBarNotification): NotificationRecord? {
         val notification = sbn.notification ?: return null
-        val extras = notification.extras ?: Bundle.EMPTY
         val sourcePackage = sbn.packageName ?: return null
+        if (sourcePackage == packageName) return null
+        if (!IslandRuntime.manager.shouldProcessNotificationPackage(sourcePackage)) return null
+
+        val isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+        if (isGroupSummary) return null
+
+        val extras = notification.extras ?: Bundle.EMPTY
+        val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+        val hasMediaStyle = template.contains("MediaStyle", ignoreCase = true) ||
+            extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
+        if (hasMediaStyle) return null
 
         var title = extras.extractFirstNonBlank(
             Notification.EXTRA_TITLE,
@@ -112,7 +122,6 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
         )
         val subText = extras.extractFirstNonBlank(Notification.EXTRA_SUB_TEXT)
 
-        val isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
         val isOngoing = sbn.isOngoing || (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
         var usesChronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
         var chronometerCountDown = extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
@@ -124,7 +133,10 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
 
         // Google Clock and several OEM clock apps render timers/stopwatches inside custom
         // RemoteViews with an embedded <Chronometer> instead of EXTRA_SHOW_CHRONOMETER/EXTRA_TITLE.
-        if (!usesChronometer || (title.isEmpty() && text.isEmpty())) {
+        // Security & battery guard: only inspect RemoteViews for known clock packages so we never
+        // inflate arbitrary third-party views in our process.
+        val isClockApp = NotificationEventMapper.isClockPackage(sourcePackage)
+        if (isClockApp && (!usesChronometer || (title.isEmpty() && text.isEmpty()))) {
             val remoteInfo = extractRemoteViewsInfo(notification, sourcePackage)
             if (remoteInfo != null) {
                 if (!usesChronometer && remoteInfo.chronometerBaseWallMs != null) {
@@ -148,7 +160,7 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
         // in notification.when (in the future) even when EXTRA_SHOW_CHRONOMETER is false.
         val nowMs = System.currentTimeMillis()
         if (!usesChronometer &&
-            NotificationEventMapper.isClockPackage(sourcePackage) &&
+            isClockApp &&
             notification.`when` > nowMs + 1_000L
         ) {
             usesChronometer = true
@@ -162,9 +174,6 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
                 title = ticker
             }
         }
-        val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
-        val hasMediaStyle = template.contains("MediaStyle", ignoreCase = true) ||
-            extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
 
         val actions = notification.actions.orEmpty().mapNotNull { action ->
             val label = action.title?.toString()?.trim().orEmpty()
@@ -249,7 +258,7 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
         if (candidates.isEmpty()) return null
 
         val inflateContext = runCatching {
-            createPackageContext(sourcePackage, Context.CONTEXT_IGNORE_SECURITY)
+            createPackageContext(sourcePackage, 0)
         }.getOrDefault(applicationContext)
 
         val texts = mutableListOf<String>()

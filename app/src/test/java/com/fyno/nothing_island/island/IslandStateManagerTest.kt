@@ -242,4 +242,31 @@ class IslandStateManagerTest {
         // Session stays registered so removing/updating works cleanly
         assertEquals(1, manager.state.value.activeEvents.size)
     }
+
+    @Test
+    fun shouldProcessNotificationPackagePreFiltersDisabledAndIgnoredApps() = runTest {
+        val manager = IslandStateManager(this)
+        manager.updateSettings(
+            IslandSettings(
+                islandEnabled = true,
+                ignoredPackages = setOf("com.spam.app")
+            )
+        )
+
+        assertTrue(manager.shouldProcessNotificationPackage("com.whatsapp"))
+        assertFalse(manager.shouldProcessNotificationPackage("com.spam.app"))
+
+        manager.updateSettings(IslandSettings(islandEnabled = false))
+        assertFalse(manager.shouldProcessNotificationPackage("com.whatsapp"))
+
+        manager.updateSettings(
+            IslandSettings(
+                islandEnabled = true,
+                notificationsEnabled = false,
+                callsEnabled = false,
+                timersEnabled = false
+            )
+        )
+        assertFalse(manager.shouldProcessNotificationPackage("com.whatsapp"))
+    }
 }
