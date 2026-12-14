@@ -80,6 +80,13 @@ fun LazyListScope.geometryConfiguratorItems(
         mediaVisualStyle: MediaVisualStyle?,
         showMediaVisualizer: Boolean?
     ) -> Unit,
+    onUpdateExpandedLayout: (
+        expandedTopPaddingDp: Int?,
+        expandedWidthDp: Int?,
+        expandedFontScale: Float?,
+        showExpandedActions: Boolean?,
+        showExpandedFooterHint: Boolean?
+    ) -> Unit,
     onUpdateCompactIndicator: (CompactRightIndicator) -> Unit,
     onResetGeometry: () -> Unit
 ) {
@@ -399,6 +406,74 @@ fun LazyListScope.geometryConfiguratorItems(
                     )
                 }
             }
+        }
+    }
+
+    item {
+        NothingCard {
+            NothingSectionHeader(title = "Modo Desplegado", accentDot = true)
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Ajusta el margen superior para que el texto quede siempre por debajo de la cámara frontal y personaliza la tarjeta expandida.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            NothingSliderRow(
+                title = "Margen superior (despeje cámara)",
+                valueLabel = "${settings.expandedTopPaddingDp} dp",
+                value = settings.expandedTopPaddingDp.toFloat(),
+                valueRange = 12f..56f,
+                onValueChange = { onUpdateExpandedLayout(it.roundToInt(), null, null, null, null) }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            NothingSliderRow(
+                title = "Ancho de tarjeta desplegada",
+                valueLabel = "${settings.expandedWidthDp} dp",
+                value = settings.expandedWidthDp.toFloat(),
+                valueRange = 260f..360f,
+                onValueChange = { onUpdateExpandedLayout(null, it.roundToInt(), null, null, null) }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            NothingSliderRow(
+                title = "Tamaño de texto",
+                valueLabel = String.format(Locale.US, "%.2fx", settings.expandedFontScale),
+                value = settings.expandedFontScale,
+                valueRange = 0.85f..1.25f,
+                steps = 7,
+                onValueChange = { raw ->
+                    val snapped = (raw * 20f).roundToInt() / 20f
+                    onUpdateExpandedLayout(null, null, snapped, null, null)
+                }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+            DotMatrixDivider()
+            Spacer(modifier = Modifier.height(10.dp))
+
+            NothingSettingToggleRow(
+                title = "Botones de acción rápida",
+                description = "Muestra botones como Responder, Pausar o Siguiente en la tarjeta desplegada.",
+                checked = settings.showExpandedActions,
+                onCheckedChange = { onUpdateExpandedLayout(null, null, null, it, null) }
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+            DotMatrixDivider()
+            Spacer(modifier = Modifier.height(6.dp))
+
+            NothingSettingToggleRow(
+                title = "Texto de ayuda inferior",
+                description = "Muestra el aviso discreto «Toca para abrir · Toca fuera para cerrar».",
+                checked = settings.showExpandedFooterHint,
+                onCheckedChange = { onUpdateExpandedLayout(null, null, null, null, it) }
+            )
         }
     }
 }

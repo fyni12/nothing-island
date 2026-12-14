@@ -246,6 +246,7 @@ fun HomeScreen(
                         onTogglePositionGuide = viewModel::setPositionGuideVisible,
                         onUpdateGeometry = viewModel::updateGeometry,
                         onUpdateAppearance = viewModel::updateAppearance,
+                        onUpdateExpandedLayout = viewModel::updateExpandedLayout,
                         onUpdateCompactIndicator = { viewModel.updatePrivacyAndCompact(compactRightIndicator = it) },
                         onResetGeometry = viewModel::resetGeometry
                     )
