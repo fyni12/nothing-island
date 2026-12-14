@@ -21,3 +21,13 @@ val NothingRed = Color(0xFFD71921)
 val NothingRedSoft = Color(0x26D71921)
 val NothingGreenOk = Color(0xFF22C55E)
 val NothingAmberWarn = Color(0xFFF59E0B)
+
+// Nothing Liquid Glass (translucent frosted crystal) palette
+val LiquidGlassBackdrop = Color(0xFF070A11)
+val LiquidGlassSurface = Color(0x24FFFFFF)
+val LiquidGlassSurfaceVariant = Color(0x18FFFFFF)
+val LiquidGlassBorder = Color(0x47FFFFFF)
+val LiquidGlassBorderSoft = Color(0x1FFFFFFF)
+val LiquidGlassIslandTop = Color(0xCC1E2430)
+val LiquidGlassIslandBottom = Color(0xB80A0D14)
+val LiquidGlassChipSurface = Color(0x28FFFFFF)

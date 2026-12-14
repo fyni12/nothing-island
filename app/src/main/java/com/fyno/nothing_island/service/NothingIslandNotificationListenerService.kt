@@ -106,6 +106,12 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
         val isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
         val isOngoing = sbn.isOngoing || (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
         val usesChronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
+        val chronometerCountDown = extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
+        val chronometerBaseMs = if (usesChronometer && notification.`when` > 0L) {
+            notification.`when`
+        } else {
+            null
+        }
         val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
         val hasMediaStyle = template.contains("MediaStyle", ignoreCase = true) ||
             extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
@@ -143,6 +149,8 @@ class NothingIslandNotificationListenerService : NotificationListenerService() {
             isOngoing = isOngoing,
             isClearable = sbn.isClearable,
             usesChronometer = usesChronometer,
+            chronometerBaseMs = chronometerBaseMs,
+            chronometerCountDown = chronometerCountDown,
             hasMediaStyle = hasMediaStyle,
             postTimeMs = sbn.postTime,
             actions = actions,

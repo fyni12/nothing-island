@@ -5,7 +5,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import com.fyno.nothing_island.data.model.AppThemeMode
+
+val LocalIsLiquidGlass = staticCompositionLocalOf { false }
 
 private val NothingDarkColorScheme = darkColorScheme(
     primary = NothingRed,
@@ -45,20 +50,43 @@ private val NothingLightColorScheme = lightColorScheme(
     onError = NothingSurfaceLight
 )
 
+private val NothingLiquidGlassColorScheme = darkColorScheme(
+    primary = NothingRed,
+    onPrimary = NothingTextPrimaryDark,
+    primaryContainer = NothingRedSoft,
+    onPrimaryContainer = NothingRed,
+    secondary = NothingTextPrimaryDark,
+    onSecondary = LiquidGlassBackdrop,
+    background = LiquidGlassBackdrop,
+    onBackground = NothingTextPrimaryDark,
+    surface = LiquidGlassSurface,
+    onSurface = NothingTextPrimaryDark,
+    surfaceVariant = LiquidGlassSurfaceVariant,
+    onSurfaceVariant = Color(0xFFB8C0D0),
+    outline = LiquidGlassBorder,
+    outlineVariant = LiquidGlassBorderSoft,
+    error = NothingRed,
+    onError = NothingTextPrimaryDark
+)
+
 @Composable
 fun NothingIslandTheme(
     themeMode: AppThemeMode = AppThemeMode.DARK,
     content: @Composable () -> Unit
 ) {
-    val darkTheme = when (themeMode) {
-        AppThemeMode.DARK -> true
-        AppThemeMode.LIGHT -> false
-        AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+    val isLiquidGlass = themeMode == AppThemeMode.LIQUID_GLASS
+    val colorScheme = when (themeMode) {
+        AppThemeMode.DARK -> NothingDarkColorScheme
+        AppThemeMode.LIGHT -> NothingLightColorScheme
+        AppThemeMode.LIQUID_GLASS -> NothingLiquidGlassColorScheme
+        AppThemeMode.SYSTEM -> if (isSystemInDarkTheme()) NothingDarkColorScheme else NothingLightColorScheme
     }
 
-    MaterialTheme(
-        colorScheme = if (darkTheme) NothingDarkColorScheme else NothingLightColorScheme,
-        typography = NothingTypography,
-        content = content
-    )
+    CompositionLocalProvider(LocalIsLiquidGlass provides isLiquidGlass) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = NothingTypography,
+            content = content
+        )
+    }
 }
