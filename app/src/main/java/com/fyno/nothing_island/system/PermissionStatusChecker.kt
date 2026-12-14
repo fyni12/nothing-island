@@ -1,18 +1,22 @@
 package com.fyno.nothing_island.system
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 
 data class PermissionSnapshot(
     val accessibilityEnabled: Boolean = false,
     val notificationListenerEnabled: Boolean = false,
-    val bluetoothConnectGranted: Boolean = true
+    val bluetoothConnectGranted: Boolean = true,
+    val batteryOptimizationIgnored: Boolean = false
 ) {
     val corePermissionsReady: Boolean
         get() = accessibilityEnabled && notificationListenerEnabled
@@ -24,7 +28,8 @@ object PermissionStatusChecker {
         return PermissionSnapshot(
             accessibilityEnabled = isAccessibilityServiceEnabled(context),
             notificationListenerEnabled = isNotificationListenerEnabled(context),
-            bluetoothConnectGranted = isBluetoothConnectGranted(context)
+            bluetoothConnectGranted = isBluetoothConnectGranted(context),
+            batteryOptimizationIgnored = isIgnoringBatteryOptimizations(context)
         )
     }
 
@@ -62,9 +67,30 @@ object PermissionStatusChecker {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
+    fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            ?: return false
+        return powerManager.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
     fun accessibilitySettingsIntent(): Intent =
         Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun notificationListenerSettingsIntent(): Intent =
         Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    @SuppressLint("BatteryLife")
+    fun batteryOptimizationIntent(context: Context): Intent {
+        val directIntent = Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:${context.packageName}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        return if (directIntent.resolveActivity(context.packageManager) != null) {
+            directIntent
+        } else {
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
 }

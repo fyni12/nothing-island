@@ -21,6 +21,7 @@ import com.fyno.nothing_island.island.IslandBadgeType
 import com.fyno.nothing_island.island.IslandEvent
 import com.fyno.nothing_island.island.IslandEventType
 import com.fyno.nothing_island.island.IslandRuntime
+import com.fyno.nothing_island.service.ServiceStartupCoordinator
 import com.fyno.nothing_island.service.system.ChargingSnapshot
 import com.fyno.nothing_island.service.system.SystemEventMapper
 import com.fyno.nothing_island.system.InstalledAppInfo
@@ -113,7 +114,25 @@ class HomeViewModel(
     }
 
     fun setIslandEnabled(enabled: Boolean) {
-        viewModelScope.launch { repository.setIslandEnabled(enabled) }
+        viewModelScope.launch {
+            repository.setIslandEnabled(enabled)
+            if (enabled) {
+                ServiceStartupCoordinator.requestNotificationListenerRebindIfNeeded(
+                    context = getApplication(),
+                    islandEnabled = true
+                )
+            }
+        }
+    }
+
+    fun setAutoStartOnBoot(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setAutoStartOnBoot(enabled)
+            ServiceStartupCoordinator.syncBootReceiverComponent(
+                context = getApplication(),
+                enabled = enabled
+            )
+        }
     }
 
     fun setThemeMode(mode: AppThemeMode) {
@@ -260,7 +279,13 @@ class HomeViewModel(
     }
 
     fun resetToDefaults() {
-        viewModelScope.launch { repository.resetToDefaults() }
+        viewModelScope.launch {
+            repository.resetToDefaults()
+            ServiceStartupCoordinator.syncBootReceiverComponent(
+                context = getApplication(),
+                enabled = false
+            )
+        }
     }
 
     fun toggleModule(
