@@ -1,0 +1,234 @@
+package com.fyno.nothing_island.service.media
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
+import com.fyno.nothing_island.island.IslandAction
+import com.fyno.nothing_island.island.IslandActionIcon
+import com.fyno.nothing_island.island.IslandBadgeType
+import com.fyno.nothing_island.island.IslandEvent
+import com.fyno.nothing_island.island.IslandEventType
+import com.fyno.nothing_island.service.PendingIntentLauncher
+
+/**
+ * 100% event-driven media session observer backed by [MediaSessionManager].
+ *
+ * Battery guarantees:
+ * - Zero polling: reacts solely to active session list changes and MediaController callbacks.
+ * - Immediately removes the media island event when playback stops or the session is destroyed,
+ *   allowing the overlay window to unmount completely.
+ */
+class MediaSessionObserver(
+    private val context: Context,
+    private val listenerComponent: ComponentName,
+    private val onMediaUpdated: (IslandEvent) -> Unit,
+    private val onMediaRemoved: (String) -> Unit
+) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mediaSessionManager: MediaSessionManager? =
+        context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+
+    private val registeredCallbacks = mutableMapOf<MediaController, MediaController.Callback>()
+    private var isStarted = false
+    private var lastSignature: String? = null
+
+    private val sessionsChangedListener =
+        MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+            syncControllers(controllers.orEmpty())
+        }
+
+    fun start() {
+        if (isStarted) return
+        val manager = mediaSessionManager ?: return
+        try {
+            manager.addOnActiveSessionsChangedListener(
+                sessionsChangedListener,
+                listenerComponent,
+                mainHandler
+            )
+            isStarted = true
+            syncControllers(manager.getActiveSessions(listenerComponent).orEmpty())
+        } catch (_: SecurityException) {
+            isStarted = false
+        }
+    }
+
+    fun stop() {
+        if (isStarted) {
+            runCatching {
+                mediaSessionManager?.removeOnActiveSessionsChangedListener(sessionsChangedListener)
+            }
+            isStarted = false
+        }
+        clearControllerCallbacks()
+        if (lastSignature != null) {
+            lastSignature = null
+            onMediaRemoved(MEDIA_EVENT_ID)
+        }
+    }
+
+    private fun syncControllers(controllers: List<MediaController>) {
+        clearControllerCallbacks()
+
+        controllers.forEach { controller ->
+            val callback = object : MediaController.Callback() {
+                override fun onPlaybackStateChanged(state: PlaybackState?) {
+                    publishBestSession(controllers)
+                }
+
+                override fun onMetadataChanged(metadata: MediaMetadata?) {
+                    publishBestSession(controllers)
+                }
+
+                override fun onSessionDestroyed() {
+                    val remaining = registeredCallbacks.keys.filterNot { it === controller }
+                    publishBestSession(remaining)
+                }
+            }
+            controller.registerCallback(callback, mainHandler)
+            registeredCallbacks[controller] = callback
+        }
+
+        publishBestSession(controllers)
+    }
+
+    private fun publishBestSession(controllers: List<MediaController>) {
+        val selected = selectPrimaryController(controllers)
+        if (selected == null) {
+            if (lastSignature != null) {
+                lastSignature = null
+                onMediaRemoved(MEDIA_EVENT_ID)
+            }
+            return
+        }
+
+        val event = buildMediaEvent(selected)
+        val signature = "${event.sourcePackage}|${event.title}|${event.subtitle}|${event.accentHighlight}"
+        if (signature == lastSignature) return
+        lastSignature = signature
+        onMediaUpdated(event)
+    }
+
+    private fun selectPrimaryController(controllers: List<MediaController>): MediaController? {
+        if (controllers.isEmpty()) return null
+
+        val playing = controllers.firstOrNull { controller ->
+            val state = controller.playbackState?.state
+            state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
+        }
+        if (playing != null) return playing
+
+        return controllers.firstOrNull { controller ->
+            controller.playbackState?.state == PlaybackState.STATE_PAUSED &&
+                !extractTitle(controller).isNullOrBlank()
+        }
+    }
+
+    private fun buildMediaEvent(controller: MediaController): IslandEvent {
+        val state = controller.playbackState?.state
+        val isPlaying = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
+        val appName = resolveAppName(controller.packageName)
+        val title = extractTitle(controller).orEmpty().ifBlank { appName }
+        val artist = extractArtist(controller).orEmpty().ifBlank { appName }
+
+        val actions = listOf(
+            IslandAction(
+                id = "media_prev",
+                label = "Anterior",
+                icon = IslandActionIcon.PREVIOUS,
+                onClick = { runCatching { controller.transportControls.skipToPrevious() } }
+            ),
+            IslandAction(
+                id = "media_play_pause",
+                label = if (isPlaying) "Pausar" else "Reproducir",
+                icon = if (isPlaying) IslandActionIcon.PAUSE else IslandActionIcon.PLAY,
+                onClick = {
+                    runCatching {
+                        if (isPlaying) {
+                            controller.transportControls.pause()
+                        } else {
+                            controller.transportControls.play()
+                        }
+                    }
+                }
+            ),
+            IslandAction(
+                id = "media_next",
+                label = "Siguiente",
+                icon = IslandActionIcon.NEXT,
+                onClick = { runCatching { controller.transportControls.skipToNext() } }
+            )
+        )
+
+        return IslandEvent(
+            id = MEDIA_EVENT_ID,
+            type = IslandEventType.MEDIA,
+            title = title,
+            subtitle = artist,
+            compactLabel = title.take(MAX_COMPACT_CHARS),
+            badge = IslandBadgeType.MUSIC,
+            accentHighlight = isPlaying,
+            isPersistent = true,
+            sourcePackage = controller.packageName,
+            timestampMs = System.currentTimeMillis(),
+            actions = actions,
+            onOpen = { openMediaApp(controller) }
+        )
+    }
+
+    private fun extractTitle(controller: MediaController): String? {
+        val metadata = controller.metadata ?: return null
+        return metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?.takeIf { it.isNotBlank() }
+            ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+                ?.takeIf { it.isNotBlank() }
+    }
+
+    private fun extractArtist(controller: MediaController): String? {
+        val metadata = controller.metadata ?: return null
+        return metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?.takeIf { it.isNotBlank() }
+            ?: metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+                ?.takeIf { it.isNotBlank() }
+            ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
+                ?.takeIf { it.isNotBlank() }
+    }
+
+    private fun resolveAppName(packageName: String): String {
+        return runCatching {
+            val pm = context.packageManager
+            val appInfo = pm.getApplicationInfo(packageName, 0)
+            pm.getApplicationLabel(appInfo).toString()
+        }.getOrDefault(packageName)
+    }
+
+    private fun openMediaApp(controller: MediaController) {
+        val pendingIntent = controller.sessionActivity
+        if (pendingIntent != null && PendingIntentLauncher.sendSafely(context, pendingIntent)) {
+            return
+        }
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(controller.packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (launchIntent != null) {
+            runCatching { context.startActivity(launchIntent) }
+        }
+    }
+
+    private fun clearControllerCallbacks() {
+        registeredCallbacks.forEach { (controller, callback) ->
+            runCatching { controller.unregisterCallback(callback) }
+        }
+        registeredCallbacks.clear()
+    }
+
+    companion object {
+        const val MEDIA_EVENT_ID = "media"
+        private const val MAX_COMPACT_CHARS = 18
+    }
+}
