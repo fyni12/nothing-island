@@ -72,6 +72,8 @@ private val NothingLiquidGlassColorScheme = darkColorScheme(
 @Composable
 fun NothingIslandTheme(
     themeMode: AppThemeMode = AppThemeMode.DARK,
+    customBackgroundColorArgb: Int = 0xFF0B1020.toInt(),
+    customAccentColorArgb: Int = 0xFF0EA5E9.toInt(),
     content: @Composable () -> Unit
 ) {
     val isLiquidGlass = themeMode == AppThemeMode.LIQUID_GLASS
@@ -80,6 +82,10 @@ fun NothingIslandTheme(
         AppThemeMode.LIGHT -> NothingLightColorScheme
         AppThemeMode.LIQUID_GLASS -> NothingLiquidGlassColorScheme
         AppThemeMode.SYSTEM -> if (isSystemInDarkTheme()) NothingDarkColorScheme else NothingLightColorScheme
+        AppThemeMode.CUSTOM -> buildCustomColorScheme(
+            backgroundArgb = customBackgroundColorArgb,
+            accentArgb = customAccentColorArgb
+        )
     }
 
     CompositionLocalProvider(LocalIsLiquidGlass provides isLiquidGlass) {
@@ -89,4 +95,63 @@ fun NothingIslandTheme(
             content = content
         )
     }
+}
+
+private fun buildCustomColorScheme(
+    backgroundArgb: Int,
+    accentArgb: Int
+) = if (CustomColorUtils.isLightColor(backgroundArgb)) {
+    val primary = Color(accentArgb)
+    val onPrimary = Color(CustomColorUtils.deriveOnColorArgb(accentArgb))
+    val background = Color(backgroundArgb)
+    val surface = Color(CustomColorUtils.deriveSurfaceArgb(backgroundArgb))
+    val surfaceVariant = Color(CustomColorUtils.deriveSurfaceVariantArgb(backgroundArgb))
+    val border = Color(CustomColorUtils.deriveBorderArgb(backgroundArgb))
+    val onBg = Color(CustomColorUtils.deriveOnColorArgb(backgroundArgb))
+    val onBgSecondary = Color(CustomColorUtils.deriveSecondaryOnColorArgb(backgroundArgb))
+    lightColorScheme(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primary.copy(alpha = 0.16f),
+        onPrimaryContainer = primary,
+        secondary = onBg,
+        onSecondary = surface,
+        background = background,
+        onBackground = onBg,
+        surface = surface,
+        onSurface = onBg,
+        surfaceVariant = surfaceVariant,
+        onSurfaceVariant = onBgSecondary,
+        outline = border,
+        outlineVariant = border,
+        error = NothingRed,
+        onError = NothingSurfaceLight
+    )
+} else {
+    val primary = Color(accentArgb)
+    val onPrimary = Color(CustomColorUtils.deriveOnColorArgb(accentArgb))
+    val background = Color(backgroundArgb)
+    val surface = Color(CustomColorUtils.deriveSurfaceArgb(backgroundArgb))
+    val surfaceVariant = Color(CustomColorUtils.deriveSurfaceVariantArgb(backgroundArgb))
+    val border = Color(CustomColorUtils.deriveBorderArgb(backgroundArgb))
+    val onBg = Color(CustomColorUtils.deriveOnColorArgb(backgroundArgb))
+    val onBgSecondary = Color(CustomColorUtils.deriveSecondaryOnColorArgb(backgroundArgb))
+    darkColorScheme(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primary.copy(alpha = 0.18f),
+        onPrimaryContainer = primary,
+        secondary = onBg,
+        onSecondary = background,
+        background = background,
+        onBackground = onBg,
+        surface = surface,
+        onSurface = onBg,
+        surfaceVariant = surfaceVariant,
+        onSurfaceVariant = onBgSecondary,
+        outline = border,
+        outlineVariant = border,
+        error = NothingRed,
+        onError = NothingTextPrimaryDark
+    )
 }

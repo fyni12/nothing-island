@@ -20,7 +20,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val uiState by homeViewModel.uiState.collectAsStateWithLifecycle()
-            NothingIslandTheme(themeMode = uiState.settings.themeMode) {
+            NothingIslandTheme(
+                themeMode = uiState.settings.themeMode,
+                customBackgroundColorArgb = uiState.settings.customBackgroundColorArgb,
+                customAccentColorArgb = uiState.settings.customAccentColorArgb
+            ) {
                 HomeScreen(viewModel = homeViewModel)
             }
         }
