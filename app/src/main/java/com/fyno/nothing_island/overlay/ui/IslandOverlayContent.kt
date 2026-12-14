@@ -103,6 +103,7 @@ import com.fyno.nothing_island.island.IslandDisplayMode
 import com.fyno.nothing_island.island.IslandEvent
 import com.fyno.nothing_island.island.IslandEventType
 import com.fyno.nothing_island.island.IslandState
+import com.fyno.nothing_island.ui.theme.CustomColorUtils
 import com.fyno.nothing_island.ui.theme.LiquidGlassChipSurface
 import com.fyno.nothing_island.ui.theme.LiquidGlassIslandBottom
 import com.fyno.nothing_island.ui.theme.LiquidGlassIslandTop
@@ -150,11 +151,35 @@ fun IslandOverlayContent(
     }
     val isCalibration = event.id == CALIBRATION_GUIDE_ID
     val expanded = !isCalibration && state.displayMode == IslandDisplayMode.EXPANDED
+    val isPeek = !isCalibration && state.displayMode == IslandDisplayMode.PEEK
     val speed = settings.animationSpeed.coerceIn(0.5f, 2.0f)
     val powerSave = settings.animationStyle == AnimationStyle.MINIMAL_POWER_SAVE || systemPowerSave
     val isLiquidGlass = settings.themeMode == AppThemeMode.LIQUID_GLASS
-    val accentColor = resolveAccentColor(settings.accentColorPreset, event)
+    val isCustomTheme = settings.themeMode == AppThemeMode.CUSTOM
+    val accentColor = resolveAccentColor(settings, event)
     val bgOpacity = settings.islandOpacity.coerceIn(0.60f, 1.0f)
+    val islandTextPrimary = if (isCustomTheme) {
+        Color(CustomColorUtils.deriveOnColorArgb(settings.customBackgroundColorArgb))
+    } else {
+        NothingTextPrimaryDark
+    }
+    val islandTextSecondary = if (isCustomTheme) {
+        Color(CustomColorUtils.deriveSecondaryOnColorArgb(settings.customBackgroundColorArgb))
+    } else {
+        NothingTextSecondaryDark
+    }
+    val islandSurfaceVariant = if (isCustomTheme) {
+        Color(CustomColorUtils.deriveSurfaceVariantArgb(settings.customBackgroundColorArgb))
+    } else if (isLiquidGlass) {
+        LiquidGlassChipSurface
+    } else {
+        NothingSurfaceVariantDark
+    }
+    val islandBorderColor = if (isCustomTheme) {
+        Color(CustomColorUtils.deriveBorderArgb(settings.customBackgroundColorArgb))
+    } else {
+        NothingBorderDark
+    }
     val redactSensitive = settings.hideSensitiveOnLockScreen &&
         state.isDeviceLocked &&
         event.type == IslandEventType.NOTIFICATION
@@ -178,12 +203,23 @@ fun IslandOverlayContent(
             fontExtraDp
         ).dp
 
-    val targetWidth = if (expanded) settings.expandedWidthDp.coerceIn(260, 360).dp else compactWidth
-    val targetHeight = if (expanded) expandedHeight else compactHeight
-    val targetCorner = if (expanded) {
-        settings.expandedCornerRadiusDp.coerceIn(14, 36).dp
-    } else {
-        (settings.pillHeightDp / 2).coerceAtLeast(12).dp
+    val peekWidth = (settings.expandedWidthDp - 12).coerceIn(248, 344).dp
+    val peekHeight = (expandedTopPadding + 58 + fontExtraDp).dp
+
+    val targetWidth = when {
+        expanded -> settings.expandedWidthDp.coerceIn(260, 360).dp
+        isPeek -> peekWidth
+        else -> compactWidth
+    }
+    val targetHeight = when {
+        expanded -> expandedHeight
+        isPeek -> peekHeight
+        else -> compactHeight
+    }
+    val targetCorner = when {
+        expanded -> settings.expandedCornerRadiusDp.coerceIn(14, 36).dp
+        isPeek -> settings.expandedCornerRadiusDp.coerceIn(18, 28).dp
+        else -> (settings.pillHeightDp / 2).coerceAtLeast(12).dp
     }
 
     val animatedWidth by animateDpAsState(
@@ -202,7 +238,7 @@ fun IslandOverlayContent(
         label = "islandCorner"
     )
     val expandedAlpha by animateFloatAsState(
-        targetValue = if (expanded) 1f else 0f,
+        targetValue = if (expanded || isPeek) 1f else 0f,
         animationSpec = if (powerSave) {
             snap()
         } else {
@@ -252,13 +288,14 @@ fun IslandOverlayContent(
             )
             else -> Modifier.border(
                 width = 1.dp,
-                color = if (event.accentHighlight) accentColor.copy(alpha = 0.78f) else NothingBorderDark,
+                color = if (event.accentHighlight) accentColor.copy(alpha = 0.78f) else islandBorderColor,
                 shape = islandShape
             )
         }
 
         val backgroundModifier = when {
             isCalibration -> Modifier.background(Color(0x99000000))
+            isCustomTheme -> Modifier.background(Color(settings.customBackgroundColorArgb).copy(alpha = bgOpacity))
             isLiquidGlass -> Modifier.background(
                 Brush.verticalGradient(
                     colors = listOf(
@@ -312,20 +349,26 @@ fun IslandOverlayContent(
                 enabled = !isCalibration,
                 onClick = {
                     triggerHaptic()
-                    if (expanded) {
-                        val openAction = if (redactSensitive) null else event.onOpen
-                        if (openAction != null) {
-                            openAction()
-                            onCollapse()
-                        } else {
-                            onCollapse()
+                    when {
+                        isPeek -> {
+                            val openAction = if (redactSensitive) null else event.onOpen
+                            openAction?.invoke()
+                            onDismiss()
                         }
-                    } else {
-                        onToggleExpand()
+                        expanded -> {
+                            val openAction = if (redactSensitive) null else event.onOpen
+                            if (openAction != null) {
+                                openAction()
+                                onCollapse()
+                            } else {
+                                onCollapse()
+                            }
+                        }
+                        else -> onToggleExpand()
                     }
                 },
                 onLongClick = {
-                    if (!expanded) {
+                    if (!expanded && !isPeek) {
                         when (settings.compactLongPressAction) {
                             CompactLongPressAction.OPEN_APP -> {
                                 if (!redactSensitive) {
@@ -348,6 +391,23 @@ fun IslandOverlayContent(
         Box(modifier = baseModifier) {
             if (isCalibration) {
                 CalibrationBlueDotBody(pillHeightDp = compactHeight)
+            } else if (isPeek) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = expandedAlpha }
+                ) {
+                    PeekIslandBody(
+                        event = event,
+                        accentColor = accentColor,
+                        textPrimary = islandTextPrimary,
+                        textSecondary = islandTextSecondary,
+                        chipSurface = islandSurfaceVariant,
+                        redactSensitive = redactSensitive,
+                        topPaddingDp = expandedTopPadding.dp,
+                        fontScale = fontScale
+                    )
+                }
             } else if (expanded) {
                 Box(
                     modifier = Modifier
@@ -361,6 +421,10 @@ fun IslandOverlayContent(
                         powerSave = powerSave,
                         isLiquidGlass = isLiquidGlass,
                         accentColor = accentColor,
+                        textPrimary = islandTextPrimary,
+                        textSecondary = islandTextSecondary,
+                        chipSurface = islandSurfaceVariant,
+                        borderColor = islandBorderColor,
                         mediaVisualStyle = settings.mediaVisualStyle,
                         redactSensitive = redactSensitive,
                         topPaddingDp = expandedTopPadding.dp,
@@ -384,6 +448,8 @@ fun IslandOverlayContent(
                     hasMultipleEvents = state.hasMultipleEvents,
                     powerSave = powerSave,
                     accentColor = accentColor,
+                    textPrimary = islandTextPrimary,
+                    textSecondary = islandTextSecondary,
                     mediaVisualStyle = settings.mediaVisualStyle,
                     showMediaVisualizer = settings.showMediaVisualizer,
                     rightIndicator = settings.compactRightIndicator
@@ -543,6 +609,8 @@ private fun CompactIslandBody(
     hasMultipleEvents: Boolean,
     powerSave: Boolean,
     accentColor: Color,
+    textPrimary: Color,
+    textSecondary: Color,
     mediaVisualStyle: MediaVisualStyle,
     showMediaVisualizer: Boolean,
     rightIndicator: CompactRightIndicator
@@ -575,7 +643,7 @@ private fun CompactIslandBody(
                     imageVector = iconForBadge(event.badge),
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
-                    tint = tintForBadge(event, accentColor)
+                    tint = tintForBadge(event, accentColor, textPrimary)
                 )
             }
         }
@@ -610,7 +678,7 @@ private fun CompactIslandBody(
                             fontFamily = NothingDotFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 10.sp,
-                            color = tintForBadge(event, accentColor),
+                            color = tintForBadge(event, accentColor, textPrimary),
                             maxLines = 1
                         )
                     }
@@ -619,7 +687,7 @@ private fun CompactIslandBody(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            val barColor = if (event.isPlaying) accentColor else NothingTextSecondaryDark
+                            val barColor = if (event.isPlaying) accentColor else textSecondary
                             Box(
                                 modifier = Modifier
                                     .width(2.5.dp)
@@ -653,18 +721,107 @@ private fun CompactIslandBody(
                                     modifier = Modifier
                                         .size(4.dp)
                                         .clip(CircleShape)
-                                        .background(NothingTextSecondaryDark)
+                                        .background(textSecondary)
                                 )
                             }
                             Box(
                                 modifier = Modifier
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(if (event.accentHighlight) accentColor else tintForBadge(event, accentColor))
+                                    .background(if (event.accentHighlight) accentColor else tintForBadge(event, accentColor, textPrimary))
                             )
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PeekIslandBody(
+    event: IslandEvent,
+    accentColor: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    chipSurface: Color,
+    redactSensitive: Boolean,
+    topPaddingDp: Dp,
+    fontScale: Float
+) {
+    val displayTitle = if (redactSensitive) "NOTIFICACIÓN" else event.title
+    val displaySubtitle = if (redactSensitive) {
+        "Contenido oculto en pantalla de bloqueo"
+    } else {
+        event.subtitle.ifEmpty { event.compactLabel }
+    }
+    val appTag = if (redactSensitive) "" else event.compactLabel.take(12).uppercase()
+
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(start = 14.dp, end = 14.dp, top = topPaddingDp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(chipSurface)
+                .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = iconForBadge(event.badge),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = accentColor
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = displayTitle,
+                    fontFamily = NothingBodyFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = (12.5f * fontScale).sp,
+                    color = textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (appTag.isNotEmpty() && !displayTitle.equals(event.compactLabel, ignoreCase = true)) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = appTag,
+                        fontFamily = NothingDotFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = (9f * fontScale).sp,
+                        letterSpacing = 0.6.sp,
+                        color = accentColor,
+                        maxLines = 1
+                    )
+                }
+            }
+            if (displaySubtitle.isNotEmpty()) {
+                Text(
+                    text = displaySubtitle,
+                    fontFamily = NothingBodyFontFamily,
+                    fontSize = (11.5f * fontScale).sp,
+                    lineHeight = (14.5f * fontScale).sp,
+                    color = textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -678,6 +835,10 @@ private fun ExpandedIslandBody(
     powerSave: Boolean,
     isLiquidGlass: Boolean,
     accentColor: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    chipSurface: Color,
+    borderColor: Color,
     mediaVisualStyle: MediaVisualStyle,
     redactSensitive: Boolean,
     topPaddingDp: Dp,
@@ -724,14 +885,14 @@ private fun ExpandedIslandBody(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(if (isLiquidGlass) LiquidGlassChipSurface else NothingSurfaceVariantDark),
+                            .background(chipSurface),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = iconForBadge(event.badge),
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
-                            tint = tintForBadge(event, accentColor)
+                            tint = tintForBadge(event, accentColor, textPrimary)
                         )
                     }
                 }
@@ -743,7 +904,7 @@ private fun ExpandedIslandBody(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = (12f * fontScale).sp,
                         letterSpacing = 0.9.sp,
-                        color = NothingTextPrimaryDark,
+                        color = textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -764,7 +925,7 @@ private fun ExpandedIslandBody(
                             text = displaySubtitle,
                             fontFamily = NothingBodyFontFamily,
                             fontSize = (13f * fontScale).sp,
-                            color = NothingTextSecondaryDark,
+                            color = textSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -778,7 +939,7 @@ private fun ExpandedIslandBody(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(if (isLiquidGlass) LiquidGlassChipSurface else NothingSurfaceVariantDark)
+                    .background(chipSurface)
                     .clickable(onClick = onDismiss),
                 contentAlignment = Alignment.Center
             ) {
@@ -786,7 +947,7 @@ private fun ExpandedIslandBody(
                     imageVector = Icons.Outlined.Close,
                     contentDescription = "Descartar",
                     modifier = Modifier.size(14.dp),
-                    tint = NothingTextSecondaryDark
+                    tint = textSecondary
                 )
             }
         }
@@ -801,6 +962,9 @@ private fun ExpandedIslandBody(
                     IslandActionChip(
                         action = action,
                         isLiquidGlass = isLiquidGlass,
+                        chipSurface = chipSurface,
+                        borderColor = borderColor,
+                        textPrimary = textPrimary,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -823,7 +987,7 @@ private fun ExpandedIslandBody(
                         fontFamily = NothingDotFontFamily,
                         fontSize = 9.sp,
                         letterSpacing = 0.8.sp,
-                        color = NothingTextSecondaryDark,
+                        color = textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -858,6 +1022,9 @@ private fun ExpandedIslandBody(
 private fun IslandActionChip(
     action: IslandAction,
     isLiquidGlass: Boolean,
+    chipSurface: Color,
+    borderColor: Color,
+    textPrimary: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -865,10 +1032,10 @@ private fun IslandActionChip(
             .height(34.dp)
             .clickable(onClick = action.onClick),
         shape = CircleShape,
-        color = if (isLiquidGlass) LiquidGlassChipSurface else NothingSurfaceVariantDark,
+        color = chipSurface,
         border = BorderStroke(
             1.dp,
-            if (isLiquidGlass) Color.White.copy(alpha = 0.28f) else NothingBorderDark
+            if (isLiquidGlass) Color.White.copy(alpha = 0.28f) else borderColor
         )
     ) {
         Row(
@@ -880,7 +1047,7 @@ private fun IslandActionChip(
                 imageVector = iconForAction(action.icon),
                 contentDescription = action.label,
                 modifier = Modifier.size(16.dp),
-                tint = NothingTextPrimaryDark
+                tint = textPrimary
             )
             if (action.label.isNotBlank()) {
                 Spacer(modifier = Modifier.width(6.dp))
@@ -889,7 +1056,7 @@ private fun IslandActionChip(
                     fontFamily = NothingDotFontFamily,
                     fontSize = 10.sp,
                     letterSpacing = 0.8.sp,
-                    color = NothingTextPrimaryDark,
+                    color = textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -926,20 +1093,32 @@ private fun iconForBadge(badge: IslandBadgeType): ImageVector = when (badge) {
     IslandBadgeType.TIMER -> Icons.Outlined.Timer
 }
 
-private fun resolveAccentColor(preset: AccentColorPreset, event: IslandEvent): Color = when (preset) {
-    AccentColorPreset.NOTHING_RED -> NothingRed
-    AccentColorPreset.PURE_WHITE -> Color(0xFFF5F5F5)
-    AccentColorPreset.ELECTRIC_BLUE -> Color(0xFF0EA5E9)
-    AccentColorPreset.MATRIX_GREEN -> Color(0xFF22C55E)
-    AccentColorPreset.AMBER -> Color(0xFFF59E0B)
-    AccentColorPreset.DYNAMIC_ARTWORK -> event.accentColorArgb?.let(::Color) ?: NothingRed
+private fun resolveAccentColor(settings: IslandSettings, event: IslandEvent): Color {
+    if (settings.themeMode == AppThemeMode.CUSTOM) {
+        if (settings.accentColorPreset == AccentColorPreset.DYNAMIC_ARTWORK && event.accentColorArgb != null) {
+            return Color(event.accentColorArgb)
+        }
+        return Color(settings.customAccentColorArgb)
+    }
+    return when (settings.accentColorPreset) {
+        AccentColorPreset.NOTHING_RED -> NothingRed
+        AccentColorPreset.PURE_WHITE -> Color(0xFFF5F5F5)
+        AccentColorPreset.ELECTRIC_BLUE -> Color(0xFF0EA5E9)
+        AccentColorPreset.MATRIX_GREEN -> Color(0xFF22C55E)
+        AccentColorPreset.AMBER -> Color(0xFFF59E0B)
+        AccentColorPreset.DYNAMIC_ARTWORK -> event.accentColorArgb?.let(::Color) ?: NothingRed
+    }
 }
 
-private fun tintForBadge(event: IslandEvent, accentColor: Color): Color = when {
+private fun tintForBadge(
+    event: IslandEvent,
+    accentColor: Color,
+    defaultTint: Color = NothingTextPrimaryDark
+): Color = when {
     event.accentHighlight -> accentColor
     event.badge == IslandBadgeType.BATTERY_CHARGING || event.badge == IslandBadgeType.BATTERY_FAST -> NothingGreenOk
     event.badge == IslandBadgeType.CALL -> NothingGreenOk
-    else -> NothingTextPrimaryDark
+    else -> defaultTint
 }
 
 private fun iconForAction(icon: IslandActionIcon): ImageVector = when (icon) {

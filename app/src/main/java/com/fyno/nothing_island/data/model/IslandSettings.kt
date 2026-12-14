@@ -4,7 +4,8 @@ enum class AppThemeMode {
     DARK,
     LIGHT,
     LIQUID_GLASS,
-    SYSTEM
+    SYSTEM,
+    CUSTOM
 }
 
 enum class CutoutAlignment {
@@ -62,6 +63,8 @@ data class IslandSettings(
     val islandEnabled: Boolean = true,
     val autoStartOnBoot: Boolean = false,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
+    val customBackgroundColorArgb: Int = 0xFF0B1020.toInt(),
+    val customAccentColorArgb: Int = 0xFF0EA5E9.toInt(),
     // Position & size (calibrated defaults for Nothing Phone (2a) centered punch-hole)
     val offsetXdp: Int = 0,
     val offsetYdp: Int = 7,
@@ -102,6 +105,12 @@ data class IslandSettings(
     val hideInFullscreen: Boolean = true,
     val hideInLandscape: Boolean = true,
     val hideOnLockScreen: Boolean = false,
+    val hideInGameMode: Boolean = true,
+    // Notification Peek (non-intrusive pop-up preview)
+    val peekDurationSec: Int = 2,
+    val peekNotificationPackages: Set<String> = emptySet(),
+    // Manual game list (supplements automatic Android CATEGORY_GAME detection)
+    val gameModePackages: Set<String> = emptySet(),
     // Module toggles
     val notificationsEnabled: Boolean = true,
     val mediaEnabled: Boolean = true,

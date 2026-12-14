@@ -66,17 +66,22 @@ class IslandWindowController(
             previous.cutoutAlignment != settings.cutoutAlignment
         val compactHeightChanged = previous.pillHeightDp != settings.pillHeightDp &&
             lastDisplayMode == IslandDisplayMode.COMPACT
+        val peekHeightChanged = previous.expandedTopPaddingDp != settings.expandedTopPaddingDp &&
+            lastDisplayMode == IslandDisplayMode.PEEK
         val blurChanged = (previous.themeMode == AppThemeMode.LIQUID_GLASS) !=
             (settings.themeMode == AppThemeMode.LIQUID_GLASS)
         val outsideTouchChanged = previous.collapseOnOutsideTouch != settings.collapseOnOutsideTouch
 
-        if (positionChanged || compactHeightChanged || blurChanged || outsideTouchChanged) {
+        if (positionChanged || compactHeightChanged || peekHeightChanged || blurChanged || outsideTouchChanged) {
             val isExpanded = lastDisplayMode == IslandDisplayMode.EXPANDED
+            val isElevated = isExpanded || lastDisplayMode == IslandDisplayMode.PEEK
             applyPosition(params, settings)
-            applyGlassBlur(params, settings, expanded = isExpanded)
+            applyGlassBlur(params, settings, expanded = isElevated)
             applyOutsideTouchFlag(params, settings, expanded = isExpanded)
             if (lastDisplayMode == IslandDisplayMode.COMPACT && pendingShrinkRunnable == null) {
                 params.height = compactWindowHeightPx(settings)
+            } else if (lastDisplayMode == IslandDisplayMode.PEEK && pendingShrinkRunnable == null) {
+                params.height = peekWindowHeightPx(settings)
             }
             runCatching { windowManager.updateViewLayout(view, params) }
         }
@@ -90,7 +95,7 @@ class IslandWindowController(
         }
 
         val wasAttached = composeView != null
-        attachIfNeeded(initialExpanded = state.displayMode == IslandDisplayMode.EXPANDED)
+        attachIfNeeded(initialMode = state.displayMode)
 
         val previousMode = lastDisplayMode
         lastDisplayMode = state.displayMode
@@ -112,6 +117,15 @@ class IslandWindowController(
                 applyGlassBlur(params, settings, expanded = true)
                 applyOutsideTouchFlag(params, settings, expanded = true)
                 params.height = targetHeight
+                runCatching { windowManager.updateViewLayout(view, params) }
+            }
+            IslandDisplayMode.PEEK -> {
+                val settings = settingsFlow.value
+                applyGlassBlur(params, settings, expanded = true)
+                // Peek must never intercept or collapse on outside touches so the user can keep
+                // typing or scrolling undisturbed.
+                applyOutsideTouchFlag(params, settings, expanded = false)
+                params.height = peekWindowHeightPx(settings)
                 runCatching { windowManager.updateViewLayout(view, params) }
             }
             IslandDisplayMode.COMPACT -> {
@@ -139,7 +153,7 @@ class IslandWindowController(
         }
     }
 
-    private fun attachIfNeeded(initialExpanded: Boolean) {
+    private fun attachIfNeeded(initialMode: IslandDisplayMode) {
         if (composeView != null) return
 
         val owner = OverlayLifecycleOwner()
@@ -175,7 +189,7 @@ class IslandWindowController(
             }
         }
 
-        val params = createLayoutParams(settingsFlow.value, initialExpanded)
+        val params = createLayoutParams(settingsFlow.value, initialMode)
         val attached = runCatching {
             windowManager.addView(view, params)
             true
@@ -207,17 +221,25 @@ class IslandWindowController(
 
     private fun createLayoutParams(
         settings: IslandSettings,
-        expanded: Boolean
+        mode: IslandDisplayMode
     ): WindowManager.LayoutParams {
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
 
+        val isExpanded = mode == IslandDisplayMode.EXPANDED
+        val isElevated = isExpanded || mode == IslandDisplayMode.PEEK
+
         // Keep window width fixed at expanded bounds so the pill's horizontal origin never
         // shifts during expand/collapse (eliminates SurfaceFlinger left/right pop artifacts).
         val fixedWidth = expandedWindowWidthPx()
-        val initialHeight = if (expanded) expandedWindowHeightPx() else compactWindowHeightPx(settings)
+        val initialHeight = when (mode) {
+            IslandDisplayMode.EXPANDED -> expandedWindowHeightPx()
+            IslandDisplayMode.PEEK -> peekWindowHeightPx(settings)
+            IslandDisplayMode.COMPACT,
+            IslandDisplayMode.HIDDEN -> compactWindowHeightPx(settings)
+        }
 
         return WindowManager.LayoutParams(
             fixedWidth,
@@ -234,8 +256,8 @@ class IslandWindowController(
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
             applyPosition(this, settings)
-            applyGlassBlur(this, settings, expanded = expanded)
-            applyOutsideTouchFlag(this, settings, expanded = expanded)
+            applyGlassBlur(this, settings, expanded = isElevated)
+            applyOutsideTouchFlag(this, settings, expanded = isExpanded)
         }
     }
 
@@ -280,6 +302,11 @@ class IslandWindowController(
     private fun compactWindowHeightPx(settings: IslandSettings): Int {
         val compactDp = settings.pillHeightDp.coerceIn(24, 56) + 8
         return dpToPx(compactDp)
+    }
+
+    private fun peekWindowHeightPx(settings: IslandSettings): Int {
+        val peekDp = settings.expandedTopPaddingDp.coerceIn(12, 56) + 86
+        return dpToPx(peekDp)
     }
 
     private fun expandedWindowWidthPx(): Int {

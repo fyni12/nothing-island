@@ -129,12 +129,40 @@ class IslandStateManager(
         val current = _state.value
         val previousCurrent = current.currentEvent
         val previousCurrentId = previousCurrent?.id
+        val wasAlreadyActive = current.activeEvents.any { it.id == event.id }
         val existingList = current.activeEvents.filterNot { it.id == event.id }
         val updatedEvents = (existingList + event)
             .sortedWith(compareByDescending<IslandEvent> { it.priority }.thenByDescending { it.timestampMs })
 
         val isSuppressed = suppression.isSuppressed(settings)
         val newEventIndex = updatedEvents.indexOfFirst { it.id == event.id }.coerceAtLeast(0)
+        val previousEventIndex = updatedEvents.indexOfFirst { it.id == previousCurrentId }
+
+        val isPeekEvent = event.preferPeek || (
+            event.type == IslandEventType.NOTIFICATION &&
+                event.sourcePackage != null &&
+                event.sourcePackage in settings.peekNotificationPackages
+            )
+
+        val currentCallActive = previousCurrent != null &&
+            previousCurrent.id != event.id &&
+            previousCurrent.type == IslandEventType.CALL &&
+            current.displayMode != IslandDisplayMode.HIDDEN
+
+        val currentPeekProtected = current.displayMode == IslandDisplayMode.PEEK &&
+            previousCurrent != null &&
+            previousCurrent.id != event.id &&
+            !isPeekEvent &&
+            event.type != IslandEventType.CALL
+
+        // Routine updates to an already-active persistent event (e.g. media metadata or timer tick)
+        // must not steal focus away from a currently visible transient notification.
+        val routinePersistentUpdateWhileNotifVisible = wasAlreadyActive &&
+            event.isPersistent &&
+            previousCurrent != null &&
+            previousCurrent.id != event.id &&
+            !previousCurrent.isPersistent &&
+            current.displayMode != IslandDisplayMode.HIDDEN
 
         // Focus the newly posted event unless an even higher-priority event is currently expanded.
         val currentExpandedHigher = current.displayMode == IslandDisplayMode.EXPANDED &&
@@ -142,15 +170,21 @@ class IslandStateManager(
             previousCurrent.id != event.id &&
             previousCurrent.priority > event.priority
 
-        val targetIndex = if (currentExpandedHigher) {
-            updatedEvents.indexOfFirst { it.id == previousCurrentId }.takeIf { it >= 0 } ?: newEventIndex
-        } else {
-            newEventIndex
+        val keepPreviousFocus = previousEventIndex >= 0 && when {
+            isPeekEvent -> currentCallActive
+            currentPeekProtected -> true
+            routinePersistentUpdateWhileNotifVisible -> true
+            currentExpandedHigher -> true
+            else -> false
         }
+
+        val targetIndex = if (keepPreviousFocus) previousEventIndex else newEventIndex
+        val targetEventId = updatedEvents.getOrNull(targetIndex)?.id
 
         val targetMode = when {
             isSuppressed -> IslandDisplayMode.HIDDEN
-            currentExpandedHigher -> IslandDisplayMode.EXPANDED
+            isPeekEvent && !currentCallActive -> IslandDisplayMode.PEEK
+            keepPreviousFocus -> current.displayMode
             current.displayMode == IslandDisplayMode.EXPANDED && previousCurrentId == event.id -> IslandDisplayMode.EXPANDED
             else -> IslandDisplayMode.COMPACT
         }
@@ -162,7 +196,13 @@ class IslandStateManager(
             suppressed = isSuppressed,
             isDeviceLocked = suppression.onLockScreen
         )
-        rescheduleAutoHide()
+
+        val focusOrModeChanged = targetEventId != previousCurrentId ||
+            targetMode != current.displayMode ||
+            targetEventId == event.id
+        if (focusOrModeChanged) {
+            rescheduleAutoHide()
+        }
     }
 
     fun removeEvent(eventId: String) {
@@ -204,7 +244,8 @@ class IslandStateManager(
         if (!current.isVisible) return
 
         val nextMode = when (current.displayMode) {
-            IslandDisplayMode.COMPACT -> IslandDisplayMode.EXPANDED
+            IslandDisplayMode.COMPACT,
+            IslandDisplayMode.PEEK -> IslandDisplayMode.EXPANDED
             IslandDisplayMode.EXPANDED -> IslandDisplayMode.COMPACT
             IslandDisplayMode.HIDDEN -> IslandDisplayMode.HIDDEN
         }
@@ -223,7 +264,12 @@ class IslandStateManager(
         val current = _state.value
         if (!current.isVisible || current.activeEvents.size <= 1) return
         val nextIndex = (current.currentIndex + 1) % current.activeEvents.size
-        _state.value = current.copy(currentIndex = nextIndex)
+        val nextMode = if (current.displayMode == IslandDisplayMode.PEEK) {
+            IslandDisplayMode.COMPACT
+        } else {
+            current.displayMode
+        }
+        _state.value = current.copy(displayMode = nextMode, currentIndex = nextIndex)
         rescheduleAutoHide()
     }
 
@@ -231,7 +277,12 @@ class IslandStateManager(
         val current = _state.value
         if (!current.isVisible || current.activeEvents.size <= 1) return
         val prevIndex = (current.currentIndex - 1 + current.activeEvents.size) % current.activeEvents.size
-        _state.value = current.copy(currentIndex = prevIndex)
+        val nextMode = if (current.displayMode == IslandDisplayMode.PEEK) {
+            IslandDisplayMode.COMPACT
+        } else {
+            current.displayMode
+        }
+        _state.value = current.copy(displayMode = nextMode, currentIndex = prevIndex)
         rescheduleAutoHide()
     }
 
@@ -280,11 +331,14 @@ class IslandStateManager(
             }
         }
 
-        val baseTimeout = event.autoHideTimeoutMillis(settings) ?: return
-        val effectiveTimeout = if (current.displayMode == IslandDisplayMode.EXPANDED) {
-            maxOf(baseTimeout, EXPANDED_MIN_TIMEOUT_MS)
-        } else {
-            baseTimeout
+        val effectiveTimeout = when (current.displayMode) {
+            IslandDisplayMode.PEEK -> settings.peekDurationSec.coerceIn(1, 8) * 1_000L
+            IslandDisplayMode.EXPANDED -> {
+                val baseTimeout = event.autoHideTimeoutMillis(settings) ?: return
+                maxOf(baseTimeout, EXPANDED_MIN_TIMEOUT_MS)
+            }
+            IslandDisplayMode.COMPACT -> event.autoHideTimeoutMillis(settings) ?: return
+            IslandDisplayMode.HIDDEN -> return
         }
 
         val targetEventId = event.id

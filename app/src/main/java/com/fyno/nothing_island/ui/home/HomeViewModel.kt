@@ -139,6 +139,18 @@ class HomeViewModel(
         viewModelScope.launch { repository.setThemeMode(mode) }
     }
 
+    fun updateCustomThemeColors(
+        backgroundColorArgb: Int? = null,
+        accentColorArgb: Int? = null
+    ) {
+        viewModelScope.launch {
+            repository.updateCustomThemeColors(
+                backgroundColorArgb = backgroundColorArgb,
+                accentColorArgb = accentColorArgb
+            )
+        }
+    }
+
     fun updateGeometry(
         offsetXdp: Int? = null,
         offsetYdp: Int? = null,
@@ -263,15 +275,39 @@ class HomeViewModel(
     fun updateVisibilityGuards(
         hideInFullscreen: Boolean? = null,
         hideInLandscape: Boolean? = null,
-        hideOnLockScreen: Boolean? = null
+        hideOnLockScreen: Boolean? = null,
+        hideInGameMode: Boolean? = null
     ) {
         viewModelScope.launch {
             repository.updateVisibilityGuards(
                 hideInFullscreen = hideInFullscreen,
                 hideInLandscape = hideInLandscape,
-                hideOnLockScreen = hideOnLockScreen
+                hideOnLockScreen = hideOnLockScreen,
+                hideInGameMode = hideInGameMode
             )
         }
+    }
+
+    fun setPeekDurationSec(seconds: Int) {
+        viewModelScope.launch { repository.setPeekDurationSec(seconds) }
+    }
+
+    fun setPackagePeekEnabled(packageName: String, enabled: Boolean) {
+        viewModelScope.launch { repository.setPackagePeekEnabled(packageName, enabled) }
+    }
+
+    fun selectInstalledMessagingForPeek() {
+        viewModelScope.launch {
+            val installedMessaging = InstalledAppsProvider.filterInstalledMessagingPackages(installedAppsFlow.value)
+            if (installedMessaging.isNotEmpty()) {
+                val merged = uiState.value.settings.peekNotificationPackages + installedMessaging
+                repository.setPeekPackages(merged)
+            }
+        }
+    }
+
+    fun setGameModePackage(packageName: String, enabled: Boolean) {
+        viewModelScope.launch { repository.setGameModePackage(packageName, enabled) }
     }
 
     fun setPackageIgnored(packageName: String, ignored: Boolean) {
@@ -320,6 +356,22 @@ class HomeViewModel(
                 compactLabel = "PREVIEW",
                 badge = IslandBadgeType.NOTIFICATION,
                 accentHighlight = true,
+                timestampMs = System.currentTimeMillis()
+            )
+        )
+    }
+
+    fun triggerSamplePeekNotification() {
+        IslandRuntime.manager.postEvent(
+            IslandEvent(
+                id = "demo-peek-${System.currentTimeMillis()}",
+                type = IslandEventType.NOTIFICATION,
+                title = "Alex · WhatsApp",
+                subtitle = "¿Bajamos a tomar un café en 10 minutos?",
+                compactLabel = "WhatsApp",
+                badge = IslandBadgeType.NOTIFICATION,
+                accentHighlight = true,
+                preferPeek = true,
                 timestampMs = System.currentTimeMillis()
             )
         )
