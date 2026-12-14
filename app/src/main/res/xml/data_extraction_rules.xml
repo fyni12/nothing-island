@@ -4,16 +4,11 @@
    for details.
 -->
 <data-extraction-rules>
+    <!-- 100% Offline: never upload local preferences or ignored-app lists to cloud backup -->
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="root" path="." />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="root" path="." />
     </device-transfer>
-    -->
 </data-extraction-rules>
