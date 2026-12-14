@@ -24,9 +24,9 @@ data class IslandSettings(
     val themeMode: AppThemeMode = AppThemeMode.DARK,
     // Position & size (calibrated defaults for Nothing Phone (2a) centered punch-hole)
     val offsetXdp: Int = 0,
-    val offsetYdp: Int = 8,
-    val pillWidthDp: Int = 124,
-    val pillHeightDp: Int = 34,
+    val offsetYdp: Int = 7,
+    val pillWidthDp: Int = 125,
+    val pillHeightDp: Int = 29,
     val cutoutAlignment: CutoutAlignment = CutoutAlignment.CENTER,
     // Animations & power
     val animationStyle: AnimationStyle = AnimationStyle.FLUID_SPRING,
