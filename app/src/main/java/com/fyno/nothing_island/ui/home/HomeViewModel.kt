@@ -3,22 +3,40 @@ package com.fyno.nothing_island.ui.home
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fyno.nothing_island.data.model.AnimationStyle
 import com.fyno.nothing_island.data.model.AppThemeMode
+import com.fyno.nothing_island.data.model.CutoutAlignment
 import com.fyno.nothing_island.data.model.IslandSettings
 import com.fyno.nothing_island.data.preferences.DataStoreIslandSettingsRepository
 import com.fyno.nothing_island.data.preferences.IslandSettingsRepository
+import com.fyno.nothing_island.island.IslandAction
+import com.fyno.nothing_island.island.IslandActionIcon
+import com.fyno.nothing_island.island.IslandBadgeType
+import com.fyno.nothing_island.island.IslandEvent
+import com.fyno.nothing_island.island.IslandEventType
+import com.fyno.nothing_island.island.IslandRuntime
+import com.fyno.nothing_island.service.system.ChargingSnapshot
+import com.fyno.nothing_island.service.system.SystemEventMapper
+import com.fyno.nothing_island.system.InstalledAppInfo
+import com.fyno.nothing_island.system.InstalledAppsProvider
 import com.fyno.nothing_island.system.PermissionSnapshot
 import com.fyno.nothing_island.system.PermissionStatusChecker
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class HomeUiState(
     val settings: IslandSettings = IslandSettings(),
-    val permissions: PermissionSnapshot = PermissionSnapshot()
+    val permissions: PermissionSnapshot = PermissionSnapshot(),
+    val activeOverlayTitle: String? = null,
+    val installedApps: List<InstalledAppInfo> = emptyList(),
+    val appsLoading: Boolean = false,
+    val appSearchQuery: String = ""
 )
 
 class HomeViewModel(
@@ -32,12 +50,33 @@ class HomeViewModel(
     )
 
     private val permissionsFlow = MutableStateFlow(PermissionStatusChecker.check(application))
+    private val installedAppsFlow = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
+    private val appsLoadingFlow = MutableStateFlow(false)
+    private val appSearchQueryFlow = MutableStateFlow("")
+    private var appsLoadedOnce = false
+
+    private val appsStateFlow = combine(
+        installedAppsFlow,
+        appsLoadingFlow,
+        appSearchQueryFlow
+    ) { apps, loading, query ->
+        Triple(apps, loading, query)
+    }
 
     val uiState: StateFlow<HomeUiState> = combine(
         repository.settings,
-        permissionsFlow
-    ) { settings, permissions ->
-        HomeUiState(settings = settings, permissions = permissions)
+        permissionsFlow,
+        IslandRuntime.manager.state,
+        appsStateFlow
+    ) { settings, permissions, islandState, (apps, loading, query) ->
+        HomeUiState(
+            settings = settings,
+            permissions = permissions,
+            activeOverlayTitle = if (islandState.isVisible) islandState.currentEvent?.title else null,
+            installedApps = apps,
+            appsLoading = loading,
+            appSearchQuery = query
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -48,12 +87,104 @@ class HomeViewModel(
         permissionsFlow.value = PermissionStatusChecker.check(getApplication())
     }
 
+    fun loadInstalledAppsIfNeeded() {
+        if (appsLoadedOnce || appsLoadingFlow.value) return
+        appsLoadingFlow.value = true
+        viewModelScope.launch {
+            val apps = withContext(Dispatchers.IO) {
+                InstalledAppsProvider.loadLaunchableApps(getApplication())
+            }
+            installedAppsFlow.value = apps
+            appsLoadingFlow.value = false
+            appsLoadedOnce = true
+        }
+    }
+
+    fun setAppSearchQuery(query: String) {
+        appSearchQueryFlow.value = query
+    }
+
     fun setIslandEnabled(enabled: Boolean) {
         viewModelScope.launch { repository.setIslandEnabled(enabled) }
     }
 
     fun setThemeMode(mode: AppThemeMode) {
         viewModelScope.launch { repository.setThemeMode(mode) }
+    }
+
+    fun updateGeometry(
+        offsetXdp: Int? = null,
+        offsetYdp: Int? = null,
+        pillWidthDp: Int? = null,
+        pillHeightDp: Int? = null,
+        cutoutAlignment: CutoutAlignment? = null
+    ) {
+        viewModelScope.launch {
+            repository.updateGeometry(
+                offsetXdp = offsetXdp,
+                offsetYdp = offsetYdp,
+                pillWidthDp = pillWidthDp,
+                pillHeightDp = pillHeightDp,
+                cutoutAlignment = cutoutAlignment
+            )
+        }
+    }
+
+    fun resetGeometry() {
+        val defaults = IslandSettings()
+        updateGeometry(
+            offsetXdp = defaults.offsetXdp,
+            offsetYdp = defaults.offsetYdp,
+            pillWidthDp = defaults.pillWidthDp,
+            pillHeightDp = defaults.pillHeightDp,
+            cutoutAlignment = defaults.cutoutAlignment
+        )
+    }
+
+    fun setAnimationStyle(style: AnimationStyle) {
+        viewModelScope.launch { repository.setAnimationStyle(style) }
+    }
+
+    fun setAnimationSpeed(speed: Float) {
+        viewModelScope.launch { repository.setAnimationSpeed(speed) }
+    }
+
+    fun updateTimeouts(
+        notificationAutoHideSec: Int? = null,
+        systemEventAutoHideSec: Int? = null,
+        autoHideMediaWhenIdle: Boolean? = null,
+        mediaAutoHideSec: Int? = null
+    ) {
+        viewModelScope.launch {
+            repository.updateTimeouts(
+                notificationAutoHideSec = notificationAutoHideSec,
+                systemEventAutoHideSec = systemEventAutoHideSec,
+                autoHideMediaWhenIdle = autoHideMediaWhenIdle,
+                mediaAutoHideSec = mediaAutoHideSec
+            )
+        }
+    }
+
+    fun updateVisibilityGuards(
+        hideInFullscreen: Boolean? = null,
+        hideInLandscape: Boolean? = null,
+        hideOnLockScreen: Boolean? = null
+    ) {
+        viewModelScope.launch {
+            repository.updateVisibilityGuards(
+                hideInFullscreen = hideInFullscreen,
+                hideInLandscape = hideInLandscape,
+                hideOnLockScreen = hideOnLockScreen
+            )
+        }
+    }
+
+    fun setPackageIgnored(packageName: String, ignored: Boolean) {
+        viewModelScope.launch { repository.setPackageIgnored(packageName, ignored) }
+    }
+
+    fun resetToDefaults() {
+        viewModelScope.launch { repository.resetToDefaults() }
     }
 
     fun toggleModule(
@@ -76,5 +207,72 @@ class HomeViewModel(
                 timersEnabled = timers
             )
         }
+    }
+
+    fun triggerSampleNotification() {
+        IslandRuntime.manager.postEvent(
+            IslandEvent(
+                id = "demo-notification",
+                type = IslandEventType.NOTIFICATION,
+                title = "Nothing Island",
+                subtitle = "Toca para expandir · desliza para descartar",
+                compactLabel = "PREVIEW",
+                badge = IslandBadgeType.NOTIFICATION,
+                accentHighlight = true,
+                timestampMs = System.currentTimeMillis()
+            )
+        )
+    }
+
+    fun triggerSampleMedia() {
+        IslandRuntime.manager.postEvent(
+            IslandEvent(
+                id = "demo-media",
+                type = IslandEventType.MEDIA,
+                title = "Nothing OS Audio",
+                subtitle = "Sesión local de prueba",
+                compactLabel = "PLAYING",
+                badge = IslandBadgeType.MUSIC,
+                isPersistent = true,
+                timestampMs = System.currentTimeMillis(),
+                actions = listOf(
+                    IslandAction(
+                        id = "demo-prev",
+                        label = "",
+                        icon = IslandActionIcon.PREVIOUS,
+                        onClick = {}
+                    ),
+                    IslandAction(
+                        id = "demo-pause",
+                        label = "Pausa",
+                        icon = IslandActionIcon.PAUSE,
+                        onClick = { IslandRuntime.manager.removeEvent("demo-media") }
+                    ),
+                    IslandAction(
+                        id = "demo-next",
+                        label = "",
+                        icon = IslandActionIcon.NEXT,
+                        onClick = {}
+                    )
+                )
+            )
+        )
+    }
+
+    fun triggerSampleCharging() {
+        IslandRuntime.manager.postEvent(
+            SystemEventMapper.mapChargingEvent(
+                snapshot = ChargingSnapshot(
+                    connected = true,
+                    batteryPercent = 82,
+                    isFastCharging = true
+                ),
+                timestampMs = System.currentTimeMillis()
+            )
+        )
+    }
+
+    fun clearPreviewIsland() {
+        IslandRuntime.manager.clearAll()
     }
 }
