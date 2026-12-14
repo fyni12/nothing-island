@@ -1,0 +1,235 @@
+package com.fyno.nothing_island.data.preferences
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.fyno.nothing_island.data.model.AnimationStyle
+import com.fyno.nothing_island.data.model.AppThemeMode
+import com.fyno.nothing_island.data.model.CutoutAlignment
+import com.fyno.nothing_island.data.model.IslandSettings
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+
+private val Context.islandDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "nothing_island_settings"
+)
+
+interface IslandSettingsRepository {
+    val settings: Flow<IslandSettings>
+
+    suspend fun setIslandEnabled(enabled: Boolean)
+    suspend fun setThemeMode(mode: AppThemeMode)
+    suspend fun updateGeometry(
+        offsetXdp: Int? = null,
+        offsetYdp: Int? = null,
+        pillWidthDp: Int? = null,
+        pillHeightDp: Int? = null,
+        cutoutAlignment: CutoutAlignment? = null
+    )
+    suspend fun setAnimationStyle(style: AnimationStyle)
+    suspend fun setAnimationSpeed(speed: Float)
+    suspend fun updateTimeouts(
+        notificationAutoHideSec: Int? = null,
+        systemEventAutoHideSec: Int? = null,
+        autoHideMediaWhenIdle: Boolean? = null,
+        mediaAutoHideSec: Int? = null
+    )
+    suspend fun updateVisibilityGuards(
+        hideInFullscreen: Boolean? = null,
+        hideInLandscape: Boolean? = null,
+        hideOnLockScreen: Boolean? = null
+    )
+    suspend fun updateModules(
+        notificationsEnabled: Boolean? = null,
+        mediaEnabled: Boolean? = null,
+        chargingEnabled: Boolean? = null,
+        audioDevicesEnabled: Boolean? = null,
+        ringerModeEnabled: Boolean? = null,
+        callsEnabled: Boolean? = null,
+        timersEnabled: Boolean? = null
+    )
+    suspend fun setPackageIgnored(packageName: String, ignored: Boolean)
+    suspend fun resetToDefaults()
+}
+
+class DataStoreIslandSettingsRepository(
+    private val dataStore: DataStore<Preferences>
+) : IslandSettingsRepository {
+
+    constructor(context: Context) : this(context.applicationContext.islandDataStore)
+
+    override val settings: Flow<IslandSettings> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs -> mapPreferences(prefs) }
+
+    override suspend fun setIslandEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.ISLAND_ENABLED] = enabled }
+    }
+
+    override suspend fun setThemeMode(mode: AppThemeMode) {
+        dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    override suspend fun updateGeometry(
+        offsetXdp: Int?,
+        offsetYdp: Int?,
+        pillWidthDp: Int?,
+        pillHeightDp: Int?,
+        cutoutAlignment: CutoutAlignment?
+    ) {
+        dataStore.edit { prefs ->
+            offsetXdp?.let { prefs[Keys.OFFSET_X_DP] = it.coerceIn(-120, 120) }
+            offsetYdp?.let { prefs[Keys.OFFSET_Y_DP] = it.coerceIn(0, 80) }
+            pillWidthDp?.let { prefs[Keys.PILL_WIDTH_DP] = it.coerceIn(88, 260) }
+            pillHeightDp?.let { prefs[Keys.PILL_HEIGHT_DP] = it.coerceIn(24, 56) }
+            cutoutAlignment?.let { prefs[Keys.CUTOUT_ALIGNMENT] = it.name }
+        }
+    }
+
+    override suspend fun setAnimationStyle(style: AnimationStyle) {
+        dataStore.edit { it[Keys.ANIMATION_STYLE] = style.name }
+    }
+
+    override suspend fun setAnimationSpeed(speed: Float) {
+        dataStore.edit { it[Keys.ANIMATION_SPEED] = speed.coerceIn(0.5f, 2.0f) }
+    }
+
+    override suspend fun updateTimeouts(
+        notificationAutoHideSec: Int?,
+        systemEventAutoHideSec: Int?,
+        autoHideMediaWhenIdle: Boolean?,
+        mediaAutoHideSec: Int?
+    ) {
+        dataStore.edit { prefs ->
+            notificationAutoHideSec?.let { prefs[Keys.NOTIFICATION_AUTO_HIDE_SEC] = it.coerceIn(2, 30) }
+            systemEventAutoHideSec?.let { prefs[Keys.SYSTEM_EVENT_AUTO_HIDE_SEC] = it.coerceIn(1, 15) }
+            autoHideMediaWhenIdle?.let { prefs[Keys.AUTO_HIDE_MEDIA_WHEN_IDLE] = it }
+            mediaAutoHideSec?.let { prefs[Keys.MEDIA_AUTO_HIDE_SEC] = it.coerceIn(5, 60) }
+        }
+    }
+
+    override suspend fun updateVisibilityGuards(
+        hideInFullscreen: Boolean?,
+        hideInLandscape: Boolean?,
+        hideOnLockScreen: Boolean?
+    ) {
+        dataStore.edit { prefs ->
+            hideInFullscreen?.let { prefs[Keys.HIDE_IN_FULLSCREEN] = it }
+            hideInLandscape?.let { prefs[Keys.HIDE_IN_LANDSCAPE] = it }
+            hideOnLockScreen?.let { prefs[Keys.HIDE_ON_LOCK_SCREEN] = it }
+        }
+    }
+
+    override suspend fun updateModules(
+        notificationsEnabled: Boolean?,
+        mediaEnabled: Boolean?,
+        chargingEnabled: Boolean?,
+        audioDevicesEnabled: Boolean?,
+        ringerModeEnabled: Boolean?,
+        callsEnabled: Boolean?,
+        timersEnabled: Boolean?
+    ) {
+        dataStore.edit { prefs ->
+            notificationsEnabled?.let { prefs[Keys.NOTIFICATIONS_ENABLED] = it }
+            mediaEnabled?.let { prefs[Keys.MEDIA_ENABLED] = it }
+            chargingEnabled?.let { prefs[Keys.CHARGING_ENABLED] = it }
+            audioDevicesEnabled?.let { prefs[Keys.AUDIO_DEVICES_ENABLED] = it }
+            ringerModeEnabled?.let { prefs[Keys.RINGER_MODE_ENABLED] = it }
+            callsEnabled?.let { prefs[Keys.CALLS_ENABLED] = it }
+            timersEnabled?.let { prefs[Keys.TIMERS_ENABLED] = it }
+        }
+    }
+
+    override suspend fun setPackageIgnored(packageName: String, ignored: Boolean) {
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.IGNORED_PACKAGES].orEmpty()
+            prefs[Keys.IGNORED_PACKAGES] = if (ignored) {
+                current + packageName
+            } else {
+                current - packageName
+            }
+        }
+    }
+
+    override suspend fun resetToDefaults() {
+        dataStore.edit { it.clear() }
+    }
+
+    private fun mapPreferences(prefs: Preferences): IslandSettings {
+        val defaults = IslandSettings()
+        return IslandSettings(
+            islandEnabled = prefs[Keys.ISLAND_ENABLED] ?: defaults.islandEnabled,
+            themeMode = prefs[Keys.THEME_MODE]?.let { parseEnum(it, defaults.themeMode) } ?: defaults.themeMode,
+            offsetXdp = prefs[Keys.OFFSET_X_DP] ?: defaults.offsetXdp,
+            offsetYdp = prefs[Keys.OFFSET_Y_DP] ?: defaults.offsetYdp,
+            pillWidthDp = prefs[Keys.PILL_WIDTH_DP] ?: defaults.pillWidthDp,
+            pillHeightDp = prefs[Keys.PILL_HEIGHT_DP] ?: defaults.pillHeightDp,
+            cutoutAlignment = prefs[Keys.CUTOUT_ALIGNMENT]?.let { parseEnum(it, defaults.cutoutAlignment) }
+                ?: defaults.cutoutAlignment,
+            animationStyle = prefs[Keys.ANIMATION_STYLE]?.let { parseEnum(it, defaults.animationStyle) }
+                ?: defaults.animationStyle,
+            animationSpeed = prefs[Keys.ANIMATION_SPEED] ?: defaults.animationSpeed,
+            notificationAutoHideSec = prefs[Keys.NOTIFICATION_AUTO_HIDE_SEC] ?: defaults.notificationAutoHideSec,
+            systemEventAutoHideSec = prefs[Keys.SYSTEM_EVENT_AUTO_HIDE_SEC] ?: defaults.systemEventAutoHideSec,
+            autoHideMediaWhenIdle = prefs[Keys.AUTO_HIDE_MEDIA_WHEN_IDLE] ?: defaults.autoHideMediaWhenIdle,
+            mediaAutoHideSec = prefs[Keys.MEDIA_AUTO_HIDE_SEC] ?: defaults.mediaAutoHideSec,
+            hideInFullscreen = prefs[Keys.HIDE_IN_FULLSCREEN] ?: defaults.hideInFullscreen,
+            hideInLandscape = prefs[Keys.HIDE_IN_LANDSCAPE] ?: defaults.hideInLandscape,
+            hideOnLockScreen = prefs[Keys.HIDE_ON_LOCK_SCREEN] ?: defaults.hideOnLockScreen,
+            notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: defaults.notificationsEnabled,
+            mediaEnabled = prefs[Keys.MEDIA_ENABLED] ?: defaults.mediaEnabled,
+            chargingEnabled = prefs[Keys.CHARGING_ENABLED] ?: defaults.chargingEnabled,
+            audioDevicesEnabled = prefs[Keys.AUDIO_DEVICES_ENABLED] ?: defaults.audioDevicesEnabled,
+            ringerModeEnabled = prefs[Keys.RINGER_MODE_ENABLED] ?: defaults.ringerModeEnabled,
+            callsEnabled = prefs[Keys.CALLS_ENABLED] ?: defaults.callsEnabled,
+            timersEnabled = prefs[Keys.TIMERS_ENABLED] ?: defaults.timersEnabled,
+            ignoredPackages = prefs[Keys.IGNORED_PACKAGES] ?: defaults.ignoredPackages
+        )
+    }
+
+    private inline fun <reified T : Enum<T>> parseEnum(value: String, fallback: T): T =
+        runCatching { enumValueOf<T>(value) }.getOrDefault(fallback)
+
+    private object Keys {
+        val ISLAND_ENABLED = booleanPreferencesKey("island_enabled")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val OFFSET_X_DP = intPreferencesKey("offset_x_dp")
+        val OFFSET_Y_DP = intPreferencesKey("offset_y_dp")
+        val PILL_WIDTH_DP = intPreferencesKey("pill_width_dp")
+        val PILL_HEIGHT_DP = intPreferencesKey("pill_height_dp")
+        val CUTOUT_ALIGNMENT = stringPreferencesKey("cutout_alignment")
+        val ANIMATION_STYLE = stringPreferencesKey("animation_style")
+        val ANIMATION_SPEED = floatPreferencesKey("animation_speed")
+        val NOTIFICATION_AUTO_HIDE_SEC = intPreferencesKey("notification_auto_hide_sec")
+        val SYSTEM_EVENT_AUTO_HIDE_SEC = intPreferencesKey("system_event_auto_hide_sec")
+        val AUTO_HIDE_MEDIA_WHEN_IDLE = booleanPreferencesKey("auto_hide_media_when_idle")
+        val MEDIA_AUTO_HIDE_SEC = intPreferencesKey("media_auto_hide_sec")
+        val HIDE_IN_FULLSCREEN = booleanPreferencesKey("hide_in_fullscreen")
+        val HIDE_IN_LANDSCAPE = booleanPreferencesKey("hide_in_landscape")
+        val HIDE_ON_LOCK_SCREEN = booleanPreferencesKey("hide_on_lock_screen")
+        val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val MEDIA_ENABLED = booleanPreferencesKey("media_enabled")
+        val CHARGING_ENABLED = booleanPreferencesKey("charging_enabled")
+        val AUDIO_DEVICES_ENABLED = booleanPreferencesKey("audio_devices_enabled")
+        val RINGER_MODE_ENABLED = booleanPreferencesKey("ringer_mode_enabled")
+        val CALLS_ENABLED = booleanPreferencesKey("calls_enabled")
+        val TIMERS_ENABLED = booleanPreferencesKey("timers_enabled")
+        val IGNORED_PACKAGES = stringSetPreferencesKey("ignored_packages")
+    }
+}

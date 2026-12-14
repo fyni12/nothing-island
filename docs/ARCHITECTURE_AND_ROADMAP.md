@@ -1,0 +1,81 @@
+# Nothing Island — Arquitectura, Decisiones de Diseño y Hoja de Ruta
+
+Documento vivo que recoge los pilares del proyecto, las decisiones técnicas acordadas y el progreso por hitos/PRs de **Nothing Island**.
+
+---
+
+## 1. Pilares Fundamentales
+
+1. **100% Offline (Privacidad por diseño)**
+   - La app **no declara el permiso `INTERNET`** en `AndroidManifest.xml`.
+   - Cero llamadas a APIs externas, cero telemetría, cero analítica y cero carga remota de fuentes o assets.
+   - Todo el procesamiento de notificaciones, multimedia y eventos ocurre localmente en el dispositivo.
+
+2. **Eficiencia Energética Extrema**
+   - Arquitectura **100% orientada a eventos** (`AccessibilityService` + `NotificationListenerService` + `BroadcastReceiver`s dinámicos/del sistema).
+   - **Cero *polling*** (sin bucles periódicos ni timers en segundo plano cuando no hay eventos activos).
+   - Sin servicio en primer plano (*Foreground Service*) permanente ni notificación fija.
+   - **Desmontado completo del overlay** en `WindowManager` cuando la isla está inactiva (coste cero de Compose/SurfaceFlinger).
+   - Pausa de animaciones continuas con pantalla apagada (`ACTION_SCREEN_OFF`) y modo ahorro de animaciones configurable.
+
+3. **Estética Nothing OS (Jetpack Compose)**
+   - Isla en **negro OLED puro (`#000000`)** con bordes finos sutiles, alto contraste en blanco (`#FFFFFF`) y acento **Rojo Nothing (`#D71921`)**.
+   - Estética *dot-matrix* / monospace geométrica para títulos, estados y métricas + tipografía sans-serif limpia para cuerpo y previews.
+   - App configuradora **dark-first** con soporte completo para **modo claro Nothing** (superficies blanco/gris claro, texto negro, acento rojo `#D71921`).
+
+---
+
+## 2. Decisiones de Arquitectura
+
+### 2.1 Mecanismo de Superposición (Overlay) y Servicios
+- **`AccessibilityService` (`TYPE_ACCESSIBILITY_OVERLAY`)**:
+  - Permite dibujar sobre la barra de estado y alrededor del recorte de cámara (*punch-hole*).
+  - No requiere notificación persistente y se mantiene vivo de forma eficiente gestionado por el sistema.
+  - Proporciona contexto de ventanas para ocultar automáticamente la isla en **pantalla completa / modo horizontal** (vídeos, juegos) y **pantalla bloqueada**.
+- **`NotificationListenerService`**:
+  - Escucha notificaciones entrantes y descartadas, aplicando el filtro local de **aplicaciones ignoradas**.
+  - Acceso a sesiones multimedia activas (`MediaSessionManager`), llamadas entrantes/en curso y temporizadores/cronómetros del reloj.
+- **Eventos de Sistema (Broadcasts)**:
+  - Carga de batería (`ACTION_POWER_CONNECTED` / `ACTION_POWER_DISCONNECTED`, nivel % y detección de carga rápida).
+  - Auriculares Bluetooth y por cable (conexión/desconexión, nombre del dispositivo y nivel de batería si está disponible).
+  - Cambio de modo de sonido (`RINGER_MODE_CHANGED_ACTION`: Sonido / Vibración / Silencio).
+
+### 2.2 Comportamiento de la Isla e Interacciones
+- **Inactividad**: Al terminar un evento o tras el tiempo de ocultado configurado, la isla se contrae y se **desmonta completamente del `WindowManager`**.
+- **Multimedia activa**: Mientras haya un reproductor multimedia activo, la isla permanece como una píldora compacta mínima (con opción configurable en ajustes para ocultarla también tras X segundos de inactividad). Al cerrarse/detenerse la sesión, se desmonta.
+- **Gestos**:
+  - **Toque corto**: Expandir / contraer la isla.
+  - **Toque en tarjeta expandida**: Abrir la aplicación de origen (además de botones inline de control multimedia o acciones rápidas).
+  - **Deslizamiento lateral (*swipe*)**: Descartar la notificación actual o alternar entre eventos activos simultáneos (p. ej., música + notificación).
+
+### 2.3 App Configuradora (Jetpack Compose + Preferences DataStore)
+- **Estado y permisos guiados**: Panel principal para verificar y activar Accesibilidad, Acceso a Notificaciones y permisos opcionales (Bluetooth en Android 12+).
+- **Posición y tamaño**: Ajustes de offset X/Y, ancho/alto y alineación respecto al recorte de cámara, con vista previa en vivo.
+- **Animaciones**: Selección de perfil (Fluida/Resorte, Snappy, Minimalista/Ahorro) y velocidad.
+- **Tiempos de ocultado**: Duración de previews de notificaciones, eventos de sistema y auto-ocultado opcional de música.
+- **Aplicaciones ignoradas**: Lista buscable de apps instaladas para excluirlas de la isla.
+- **Interruptores por módulo**: Activar/desactivar independientemente notificaciones, música, carga, auriculares, sonido, llamadas, temporizadores y auto-ocultado en pantalla completa / horizontal / bloqueo.
+
+---
+
+## 3. Hoja de Ruta y Seguimiento de Hitos
+
+| Hito | Rama / PR | Estado | Resumen |
+| :--- | :--- | :--- | :--- |
+| **PR 1 — Base Compose, Tema Nothing, DataStore y Permisos** | `feat/compose-nothing-foundation` | Completado | Configuración de Jetpack Compose, tema Nothing OS (oscuro/claro), modelo de preferencias con DataStore, `MainActivity` y panel guiado de estado/permisos. |
+| **PR 2 — Motor de Overlay e Isla Compose** | `feat/island-overlay-engine` | Pendiente | `AccessibilityService` (`TYPE_ACCESSIBILITY_OVERLAY`), ciclo de vida Compose en `WindowManager`, máquina de estados (desmontado/compacto/expandido), animaciones, gestos y detección de pantalla completa/horizontal/bloqueo. |
+| **PR 3 — Notificaciones, Multimedia, Llamadas y Temporizadores** | `feat/notifications-and-media` | Pendiente | `NotificationListenerService`, previews de notificaciones con filtro de apps ignoradas, controles de reproducción multimedia, llamadas y temporizadores/cronómetros. |
+| **PR 4 — Eventos de Sistema y Configurador Completo** | `feat/system-events-and-configurator` | Pendiente | Eventos de carga, auriculares BT/cable y modo de sonido + pantallas completas del configurador (posición/tamaño con vista previa, animaciones, tiempos, apps ignoradas e interruptores por módulo). |
+
+---
+
+## 4. Registro de Cambios por Hito
+
+### PR 1 — Base Compose, Tema Nothing, DataStore y Permisos *(Completado)*
+- Documentación de arquitectura y hoja de ruta inicial en `docs/ARCHITECTURE_AND_ROADMAP.md`.
+- Creación de skills del proyecto (`git-pr-workflow` y `roadmap-tracker`).
+- Configuración de Jetpack Compose (BOM `2025.09.01` + Material 3 + Material Icons), Kotlin Compose Compiler plugin (`2.2.10`) y Jetpack DataStore Preferences (`1.1.4`).
+- Implementación del sistema de diseño Nothing OS (`NothingIslandTheme`, paleta oscuro/claro, tipografía estilo dot-matrix/geométrica y componentes reutilizables en `ui/components/NothingComponents.kt`).
+- Modelo de configuración (`IslandSettings`) y repositorio persistente offline con `DataStore<Preferences>` (`DataStoreIslandSettingsRepository`) + tests unitarios en `DataStoreIslandSettingsRepositoryTest`.
+- `MainActivity`, `PermissionStatusChecker` y `HomeScreen` con panel guiado de permisos, vista previa de la píldora OLED, selector de tema e interruptores por módulo.
+- Verificación: `.\gradlew.bat testDebugUnitTest assembleDebug` ejecutado con éxito (sin permiso `INTERNET` en `AndroidManifest.xml`).
