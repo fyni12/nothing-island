@@ -1,5 +1,6 @@
 package com.fyno.nothing_island.service.notification
 
+import com.fyno.nothing_island.island.ChronometerFormatter
 import com.fyno.nothing_island.island.IslandActionIcon
 import com.fyno.nothing_island.island.IslandBadgeType
 import com.fyno.nothing_island.island.IslandEventType
@@ -167,5 +168,38 @@ class NotificationEventMapperTest {
         assertEquals("04:32", event.compactLabel)
         assertEquals(IslandActionIcon.PAUSE, event.actions[0].icon)
         assertEquals(IslandActionIcon.PAUSE, event.actions[1].icon)
+    }
+
+    @Test
+    fun mapsStopwatchWithLiveChronometerBaseAndEmptyText() {
+        val record = NotificationRecord(
+            key = "0|clock|10",
+            packageName = "com.nothing.clock",
+            appName = "Reloj",
+            title = "Cronómetro",
+            text = "",
+            isOngoing = true,
+            isClearable = false,
+            usesChronometer = true,
+            chronometerBaseMs = 100_000L,
+            chronometerCountDown = false
+        )
+
+        val event = NotificationEventMapper.map(record, selfPackage)
+
+        assertNotNull(event)
+        assertEquals(IslandEventType.TIMER, event!!.type)
+        assertEquals(100_000L, event.chronometerBaseMs)
+        assertEquals(false, event.chronometerCountDown)
+        assertTrue(event.accentHighlight)
+        assertTrue(event.isPersistent)
+    }
+
+    @Test
+    fun chronometerFormatterFormatsStopwatchAndCountdown() {
+        assertEquals("00:45", ChronometerFormatter.format(nowMs = 145_000L, baseMs = 100_000L, countDown = false))
+        assertEquals("1:02:05", ChronometerFormatter.format(nowMs = 3_725_000L, baseMs = 0L, countDown = false))
+        assertEquals("01:30", ChronometerFormatter.format(nowMs = 10_000L, baseMs = 100_000L, countDown = true))
+        assertEquals("00:00", ChronometerFormatter.format(nowMs = 200_000L, baseMs = 100_000L, countDown = true))
     }
 }

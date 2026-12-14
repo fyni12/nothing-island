@@ -53,6 +53,10 @@ data class IslandEvent(
     val accentHighlight: Boolean = false,
     val priority: Int = defaultPriorityFor(type),
     val isPersistent: Boolean = false,
+    val isPlaying: Boolean = false,
+    val artwork: Any? = null,
+    val chronometerBaseMs: Long? = null,
+    val chronometerCountDown: Boolean = false,
     val sourcePackage: String? = null,
     val timestampMs: Long = 0L,
     val actions: List<IslandAction> = emptyList(),
@@ -95,6 +99,28 @@ data class IslandEvent(
             IslandEventType.AUDIO_DEVICE -> 50
             IslandEventType.RINGER_MODE -> 45
             IslandEventType.MEDIA -> 30
+        }
+    }
+}
+
+/**
+ * Pure Kotlin chronometer/timer formatter (`MM:SS` or `H:MM:SS`) for live stopwatch and countdown pills.
+ */
+object ChronometerFormatter {
+    fun format(nowMs: Long, baseMs: Long, countDown: Boolean): String {
+        val diffMs = if (countDown) {
+            (baseMs - nowMs).coerceAtLeast(0L)
+        } else {
+            (nowMs - baseMs).coerceAtLeast(0L)
+        }
+        val totalSeconds = diffMs / 1_000L
+        val hours = totalSeconds / 3_600L
+        val minutes = (totalSeconds % 3_600L) / 60L
+        val seconds = totalSeconds % 60L
+        return if (hours > 0L) {
+            "%d:%02d:%02d".format(hours, minutes, seconds)
+        } else {
+            "%02d:%02d".format(minutes, seconds)
         }
     }
 }

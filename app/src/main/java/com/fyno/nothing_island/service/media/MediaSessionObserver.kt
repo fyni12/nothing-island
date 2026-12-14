@@ -3,6 +3,7 @@ package com.fyno.nothing_island.service.media
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -109,7 +110,8 @@ class MediaSessionObserver(
         }
 
         val event = buildMediaEvent(selected)
-        val signature = "${event.sourcePackage}|${event.title}|${event.subtitle}|${event.accentHighlight}"
+        val hasArt = event.artwork != null
+        val signature = "${event.sourcePackage}|${event.title}|${event.subtitle}|${event.isPlaying}|$hasArt"
         if (signature == lastSignature) return
         lastSignature = signature
         onMediaUpdated(event)
@@ -136,6 +138,7 @@ class MediaSessionObserver(
         val appName = resolveAppName(controller.packageName)
         val title = extractTitle(controller).orEmpty().ifBlank { appName }
         val artist = extractArtist(controller).orEmpty().ifBlank { appName }
+        val artwork = extractAlbumArt(controller)
 
         val actions = listOf(
             IslandAction(
@@ -175,6 +178,8 @@ class MediaSessionObserver(
             badge = IslandBadgeType.MUSIC,
             accentHighlight = isPlaying,
             isPersistent = true,
+            isPlaying = isPlaying,
+            artwork = artwork,
             sourcePackage = controller.packageName,
             timestampMs = System.currentTimeMillis(),
             actions = actions,
@@ -198,6 +203,21 @@ class MediaSessionObserver(
                 ?.takeIf { it.isNotBlank() }
             ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
                 ?.takeIf { it.isNotBlank() }
+    }
+
+    private fun extractAlbumArt(controller: MediaController): Bitmap? {
+        val metadata = controller.metadata ?: return null
+        val raw = runCatching {
+            metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        }.getOrNull() ?: return null
+
+        if (raw.width <= 0 || raw.height <= 0) return null
+        if (raw.width <= ARTWORK_SIZE_PX && raw.height <= ARTWORK_SIZE_PX) return raw
+        return runCatching {
+            Bitmap.createScaledBitmap(raw, ARTWORK_SIZE_PX, ARTWORK_SIZE_PX, true)
+        }.getOrNull() ?: raw
     }
 
     private fun resolveAppName(packageName: String): String {
@@ -230,5 +250,6 @@ class MediaSessionObserver(
     companion object {
         const val MEDIA_EVENT_ID = "media"
         private const val MAX_COMPACT_CHARS = 18
+        private const val ARTWORK_SIZE_PX = 96
     }
 }

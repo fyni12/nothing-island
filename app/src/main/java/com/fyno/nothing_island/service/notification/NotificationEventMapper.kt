@@ -27,6 +27,8 @@ data class NotificationRecord(
     val isOngoing: Boolean = false,
     val isClearable: Boolean = true,
     val usesChronometer: Boolean = false,
+    val chronometerBaseMs: Long? = null,
+    val chronometerCountDown: Boolean = false,
     val hasMediaStyle: Boolean = false,
     val postTimeMs: Long = 0L,
     val actions: List<NotificationActionRecord> = emptyList(),
@@ -44,7 +46,14 @@ object NotificationEventMapper {
         "com.android.deskclock",
         "com.sec.android.app.clockpackage",
         "com.nothing.deskclock",
-        "com.oneplus.deskclock"
+        "com.nothing.clock",
+        "com.oneplus.deskclock",
+        "com.miui.clock",
+        "com.coloros.alarmclock"
+    )
+
+    private val TIMER_KEYWORDS = listOf(
+        "stopwatch", "cronómetro", "cronometro", "timer", "temporizador"
     )
 
     private val ANSWER_KEYWORDS = listOf("answer", "accept", "responder", "contestar", "aceptar")
@@ -70,7 +79,7 @@ object NotificationEventMapper {
         val cleanSubText = record.subText.trim()
         val cleanAppName = record.appName.trim()
 
-        if (cleanTitle.isEmpty() && cleanText.isEmpty()) return null
+        if (cleanTitle.isEmpty() && cleanText.isEmpty() && !record.usesChronometer) return null
 
         return when {
             isCallNotification(record) -> mapCall(record, cleanAppName, cleanTitle, cleanText, cleanSubText)
@@ -91,7 +100,16 @@ object NotificationEventMapper {
         if (record.usesChronometer && record.isOngoing) {
             return true
         }
-        return record.isOngoing && record.packageName in KNOWN_CLOCK_PACKAGES
+        if (record.isOngoing && record.packageName in KNOWN_CLOCK_PACKAGES) {
+            return true
+        }
+        if (record.isOngoing) {
+            val combined = "${record.title} ${record.subText}".lowercase()
+            if (TIMER_KEYWORDS.any { combined.contains(it) }) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun mapCall(
@@ -126,8 +144,14 @@ object NotificationEventMapper {
         text: String,
         subText: String
     ): IslandEvent {
-        val displayTitle = title.ifEmpty { appName.ifEmpty { "Temporizador" } }
+        val defaultTitle = if (record.chronometerCountDown) "Temporizador" else "Cronómetro"
+        val displayTitle = title.ifEmpty { appName.ifEmpty { defaultTitle } }
         val displaySubtitle = text.ifEmpty { subText }
+        val activeChronoBase = if (record.usesChronometer) {
+            record.chronometerBaseMs?.takeIf { it > 0L }
+        } else {
+            null
+        }
         val compact = if (displaySubtitle.isNotEmpty() && displaySubtitle.length <= MAX_COMPACT_LABEL_CHARS) {
             displaySubtitle
         } else {
@@ -140,8 +164,10 @@ object NotificationEventMapper {
             subtitle = displaySubtitle,
             compactLabel = compact,
             badge = IslandBadgeType.TIMER,
-            accentHighlight = false,
+            accentHighlight = activeChronoBase != null,
             isPersistent = record.isOngoing,
+            chronometerBaseMs = activeChronoBase,
+            chronometerCountDown = record.chronometerCountDown,
             sourcePackage = record.packageName,
             timestampMs = record.postTimeMs,
             actions = mapActions(record.actions, IslandEventType.TIMER),
