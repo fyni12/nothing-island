@@ -44,11 +44,13 @@ class DataStoreIslandSettingsRepositoryTest {
 
         repository.setThemeMode(AppThemeMode.LIGHT)
         repository.setIslandEnabled(false)
+        repository.setAutoStartOnBoot(true)
         repository.updateModules(notificationsEnabled = false, timersEnabled = false)
 
         val updated = repository.settings.first()
         assertEquals(AppThemeMode.LIGHT, updated.themeMode)
         assertFalse(updated.islandEnabled)
+        assertTrue(updated.autoStartOnBoot)
         assertFalse(updated.notificationsEnabled)
         assertFalse(updated.timersEnabled)
         assertTrue(updated.mediaEnabled)
