@@ -3,6 +3,7 @@ package com.fyno.nothing_island.data.model
 enum class AppThemeMode {
     DARK,
     LIGHT,
+    LIQUID_GLASS,
     SYSTEM
 }
 

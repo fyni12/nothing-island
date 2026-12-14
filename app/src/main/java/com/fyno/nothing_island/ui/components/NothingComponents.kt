@@ -25,8 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.fyno.nothing_island.ui.theme.LiquidGlassIslandBottom
+import com.fyno.nothing_island.ui.theme.LiquidGlassIslandTop
+import com.fyno.nothing_island.ui.theme.LocalIsLiquidGlass
 import com.fyno.nothing_island.ui.theme.NothingBlack
 import com.fyno.nothing_island.ui.theme.NothingRed
 
@@ -35,16 +39,50 @@ fun NothingCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            content = content
-        )
+    val isLiquidGlass = LocalIsLiquidGlass.current
+    val shape = RoundedCornerShape(22.dp)
+    if (isLiquidGlass) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.14f),
+                            Color.White.copy(alpha = 0.05f)
+                        )
+                    )
+                )
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.42f),
+                            Color.White.copy(alpha = 0.10f),
+                            Color.White.copy(alpha = 0.24f)
+                        )
+                    ),
+                    shape = shape
+                )
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                content = content
+            )
+        }
+    } else {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = shape,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                content = content
+            )
+        }
     }
 }
 
@@ -132,8 +170,31 @@ fun IslandPreviewPill(
     heightDp: Int,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = modifier
+    val isLiquidGlass = LocalIsLiquidGlass.current
+    val pillModifier = if (isLiquidGlass) {
+        modifier
+            .width(widthDp.coerceIn(110, 220).dp)
+            .height(heightDp.coerceIn(30, 48).dp)
+            .clip(CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(LiquidGlassIslandTop, LiquidGlassIslandBottom)
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    colors = if (enabled) {
+                        listOf(Color.White.copy(alpha = 0.55f), NothingRed.copy(alpha = 0.55f))
+                    } else {
+                        listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f))
+                    }
+                ),
+                shape = CircleShape
+            )
+            .padding(horizontal = 14.dp)
+    } else {
+        modifier
             .width(widthDp.coerceIn(110, 220).dp)
             .height(heightDp.coerceIn(30, 48).dp)
             .clip(CircleShape)
@@ -143,7 +204,10 @@ fun IslandPreviewPill(
                 color = if (enabled) NothingRed.copy(alpha = 0.65f) else Color(0xFF2B2B30),
                 shape = CircleShape
             )
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 14.dp)
+    }
+    Box(
+        modifier = pillModifier,
         contentAlignment = Alignment.Center
     ) {
         Row(
