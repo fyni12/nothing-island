@@ -42,6 +42,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,18 +88,19 @@ fun HomeScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedTab by rememberSaveable { mutableStateOf(ConfiguratorTab.HOME) }
 
+    val currentTab by rememberUpdatedState(selectedTab)
+    val currentCanShowGuide by rememberUpdatedState(
+        uiState.permissions.accessibilityEnabled && uiState.settings.islandEnabled
+    )
+
     LaunchedEffect(selectedTab, uiState.permissions.accessibilityEnabled, uiState.settings.islandEnabled) {
         if (selectedTab == ConfiguratorTab.APPS) {
             viewModel.loadInstalledAppsIfNeeded()
         }
-        if (selectedTab == ConfiguratorTab.DESIGN &&
+        val shouldShowGuide = selectedTab == ConfiguratorTab.DESIGN &&
             uiState.permissions.accessibilityEnabled &&
             uiState.settings.islandEnabled
-        ) {
-            viewModel.setPositionGuideVisible(true)
-        } else if (selectedTab != ConfiguratorTab.DESIGN) {
-            viewModel.setPositionGuideVisible(false)
-        }
+        viewModel.setPositionGuideVisible(shouldShowGuide)
     }
 
     DisposableEffect(Unit) {
@@ -113,12 +115,25 @@ fun HomeScreen(
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshPermissions()
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    viewModel.refreshPermissions()
+                    if (currentTab == ConfiguratorTab.DESIGN && currentCanShowGuide) {
+                        viewModel.setPositionGuideVisible(true)
+                    }
+                }
+                Lifecycle.Event.ON_PAUSE,
+                Lifecycle.Event.ON_STOP -> {
+                    viewModel.setPositionGuideVisible(false)
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.setPositionGuideVisible(false)
+        }
     }
 
     val isLiquidGlass = LocalIsLiquidGlass.current
