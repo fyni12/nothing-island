@@ -1,23 +1,20 @@
 package com.fyno.nothing_island.overlay.ui
 
 import android.graphics.Bitmap
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,7 +26,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -109,6 +106,9 @@ import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 private const val SWIPE_THRESHOLD_PX = 84f
+private const val CALIBRATION_GUIDE_ID = "calibration-position-guide"
+private val CalibrationBlue = Color(0xFF0EA5E9)
+private val CalibrationBlueCore = Color(0xFF2563EB)
 
 @Composable
 fun IslandOverlayContent(
@@ -123,7 +123,8 @@ fun IslandOverlayContent(
     val event = state.currentEvent ?: return
     if (!state.isVisible) return
 
-    val expanded = state.displayMode == IslandDisplayMode.EXPANDED
+    val isCalibration = event.id == CALIBRATION_GUIDE_ID
+    val expanded = !isCalibration && state.displayMode == IslandDisplayMode.EXPANDED
     val speed = settings.animationSpeed.coerceIn(0.5f, 2.0f)
     val powerSave = settings.animationStyle == AnimationStyle.MINIMAL_POWER_SAVE
     val isLiquidGlass = settings.themeMode == AppThemeMode.LIQUID_GLASS
@@ -131,7 +132,12 @@ fun IslandOverlayContent(
         dpAnimationSpec(settings.animationStyle, speed)
     }
 
-    val targetWidth = if (expanded) 336.dp else settings.pillWidthDp.coerceIn(88, 260).dp
+    val compactWidth = settings.pillWidthDp.coerceIn(88, 260).dp
+    val compactHeight = settings.pillHeightDp.coerceIn(24, 56).dp
+    val expandedHeight = if (event.actions.isNotEmpty()) 158.dp else 118.dp
+
+    val targetWidth = if (expanded) 336.dp else compactWidth
+    val targetHeight = if (expanded) expandedHeight else compactHeight
     val targetCorner = if (expanded) 26.dp else (settings.pillHeightDp / 2).coerceAtLeast(14).dp
 
     val animatedWidth by animateDpAsState(
@@ -139,10 +145,24 @@ fun IslandOverlayContent(
         animationSpec = dpSpec,
         label = "islandWidth"
     )
+    val animatedHeight by animateDpAsState(
+        targetValue = targetHeight,
+        animationSpec = dpSpec,
+        label = "islandHeight"
+    )
     val animatedCorner by animateDpAsState(
         targetValue = targetCorner,
         animationSpec = dpSpec,
         label = "islandCorner"
+    )
+    val expandedAlpha by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = if (powerSave) {
+            snap()
+        } else {
+            tween(durationMillis = (150 / speed).toInt().coerceIn(80, 220), easing = FastOutSlowInEasing)
+        },
+        label = "expandedAlpha"
     )
 
     val boxAlignment = when (settings.cutoutAlignment) {
@@ -154,27 +174,6 @@ fun IslandOverlayContent(
     var accumulatedDrag by remember(event.id, expanded) { mutableFloatStateOf(0f) }
 
     val islandShape = RoundedCornerShape(animatedCorner)
-    val borderStroke = if (isLiquidGlass) {
-        BorderStroke(
-            width = 1.dp,
-            brush = Brush.linearGradient(
-                colors = if (event.accentHighlight) {
-                    listOf(Color.White.copy(alpha = 0.58f), NothingRed.copy(alpha = 0.78f))
-                } else {
-                    listOf(
-                        Color.White.copy(alpha = 0.48f),
-                        Color.White.copy(alpha = 0.12f),
-                        Color.White.copy(alpha = 0.28f)
-                    )
-                }
-            )
-        )
-    } else {
-        BorderStroke(
-            width = 1.dp,
-            color = if (event.accentHighlight) NothingRed.copy(alpha = 0.78f) else NothingBorderDark
-        )
-    }
 
     Box(
         modifier = Modifier
@@ -182,93 +181,94 @@ fun IslandOverlayContent(
             .padding(horizontal = 8.dp, vertical = 2.dp),
         contentAlignment = boxAlignment
     ) {
-        Surface(
-            modifier = Modifier
-                .width(animatedWidth)
-                .pointerInput(event.id, state.hasMultipleEvents) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { accumulatedDrag = 0f },
-                        onHorizontalDrag = { _, dragAmount ->
-                            accumulatedDrag += dragAmount
-                        },
-                        onDragEnd = {
-                            if (abs(accumulatedDrag) >= SWIPE_THRESHOLD_PX) {
-                                if (state.hasMultipleEvents) {
-                                    if (accumulatedDrag < 0f) onCycleNext() else onCyclePrevious()
-                                } else {
-                                    onDismiss()
-                                }
-                            }
-                            accumulatedDrag = 0f
-                        },
-                        onDragCancel = { accumulatedDrag = 0f }
-                    )
-                }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) {
-                    if (expanded) {
-                        val openAction = event.onOpen
-                        if (openAction != null) {
-                            openAction()
-                            onCollapse()
-                        } else {
-                            onCollapse()
-                        }
-                    } else {
-                        onToggleExpand()
-                    }
-                },
-            shape = islandShape,
-            color = if (isLiquidGlass) Color.Transparent else NothingBlack,
-            border = borderStroke,
-            shadowElevation = if (isLiquidGlass) 0.dp else 6.dp
-        ) {
-            Box(
-                modifier = if (isLiquidGlass) {
-                    Modifier.background(
-                        Brush.verticalGradient(
-                            colors = listOf(LiquidGlassIslandTop, LiquidGlassIslandBottom)
-                        )
-                    )
-                } else {
-                    Modifier
-                }
-            ) {
-            AnimatedContent(
-                targetState = expanded to event,
-                transitionSpec = {
-                    if (powerSave) {
-                        (fadeIn(animationSpec = snap()) togetherWith fadeOut(animationSpec = snap()))
-                            .using(SizeTransform(clip = true) { _, _ -> snap() })
-                    } else {
-                        val inDuration = (110 / speed).toInt().coerceIn(55, 160)
-                        val outDuration = (70 / speed).toInt().coerceIn(35, 100)
-                        (fadeIn(tween(inDuration, easing = FastOutSlowInEasing)) togetherWith
-                            fadeOut(tween(outDuration, easing = FastOutSlowInEasing)))
-                            .using(
-                                SizeTransform(clip = true) { _, _ ->
-                                    if (settings.animationStyle == AnimationStyle.SNAPPY) {
-                                        tween(
-                                            durationMillis = (140 / speed).toInt().coerceIn(70, 200),
-                                            easing = FastOutSlowInEasing
-                                        )
-                                    } else {
-                                        spring(
-                                            dampingRatio = 0.84f,
-                                            stiffness = 850f * speed
-                                        )
-                                    }
-                                }
+        val baseModifier = Modifier
+            .width(animatedWidth)
+            .height(animatedHeight)
+            .clip(islandShape)
+            .then(
+                when {
+                    isCalibration -> Modifier
+                        .background(Color(0x99000000))
+                        .border(1.5.dp, CalibrationBlue, islandShape)
+                    isLiquidGlass -> Modifier
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(LiquidGlassIslandTop, LiquidGlassIslandBottom)
                             )
+                        )
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.linearGradient(
+                                colors = if (event.accentHighlight) {
+                                    listOf(Color.White.copy(alpha = 0.58f), NothingRed.copy(alpha = 0.78f))
+                                } else {
+                                    listOf(
+                                        Color.White.copy(alpha = 0.48f),
+                                        Color.White.copy(alpha = 0.12f),
+                                        Color.White.copy(alpha = 0.28f)
+                                    )
+                                }
+                            ),
+                            shape = islandShape
+                        )
+                    else -> Modifier
+                        .background(NothingBlack)
+                        .border(
+                            width = 1.dp,
+                            color = if (event.accentHighlight) NothingRed.copy(alpha = 0.78f) else NothingBorderDark,
+                            shape = islandShape
+                        )
+                }
+            )
+            .pointerInput(event.id, state.hasMultipleEvents, isCalibration) {
+                if (isCalibration) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = { accumulatedDrag = 0f },
+                    onHorizontalDrag = { _, dragAmount ->
+                        accumulatedDrag += dragAmount
+                    },
+                    onDragEnd = {
+                        if (abs(accumulatedDrag) >= SWIPE_THRESHOLD_PX) {
+                            if (state.hasMultipleEvents) {
+                                if (accumulatedDrag < 0f) onCycleNext() else onCyclePrevious()
+                            } else {
+                                onDismiss()
+                            }
+                        }
+                        accumulatedDrag = 0f
+                    },
+                    onDragCancel = { accumulatedDrag = 0f }
+                )
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = !isCalibration
+            ) {
+                if (expanded) {
+                    val openAction = event.onOpen
+                    if (openAction != null) {
+                        openAction()
+                        onCollapse()
+                    } else {
+                        onCollapse()
                     }
-                },
-                label = "islandModeTransition"
-            ) { (isExpanded, activeEvent) ->
-                if (isExpanded) {
+                } else {
+                    onToggleExpand()
+                }
+            }
+
+        Box(modifier = baseModifier) {
+            if (isCalibration) {
+                CalibrationBlueDotBody()
+            } else if (expanded) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = expandedAlpha }
+                ) {
                     ExpandedIslandBody(
-                        event = activeEvent,
+                        event = event,
                         eventCount = state.activeEvents.size,
                         currentIndex = state.currentIndex,
                         powerSave = powerSave,
@@ -276,17 +276,52 @@ fun IslandOverlayContent(
                         onCollapse = onCollapse,
                         onDismiss = onDismiss
                     )
-                } else {
-                    CompactIslandBody(
-                        event = activeEvent,
-                        minHeightDp = settings.pillHeightDp.coerceIn(24, 56).dp,
-                        hasMultipleEvents = state.hasMultipleEvents,
-                        powerSave = powerSave
-                    )
                 }
-            }
+            } else {
+                CompactIslandBody(
+                    event = event,
+                    pillHeightDp = compactHeight,
+                    hasMultipleEvents = state.hasMultipleEvents,
+                    powerSave = powerSave
+                )
             }
         }
+    }
+}
+
+/**
+ * Blue-dot alignment target for real-world camera punch-hole calibration:
+ * when the blue dot is completely hidden behind the physical camera lens, the island is centered.
+ */
+@Composable
+private fun CalibrationBlueDotBody() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            drawLine(
+                color = CalibrationBlue.copy(alpha = 0.55f),
+                start = Offset(cx, 0f),
+                end = Offset(cx, size.height),
+                strokeWidth = 1.dp.toPx()
+            )
+            drawLine(
+                color = CalibrationBlue.copy(alpha = 0.55f),
+                start = Offset(0f, cy),
+                end = Offset(size.width, cy),
+                strokeWidth = 1.dp.toPx()
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(16.dp)
+                .clip(CircleShape)
+                .background(CalibrationBlueCore)
+                .border(2.dp, CalibrationBlue, CircleShape)
+        )
     }
 }
 
@@ -355,7 +390,6 @@ private fun SpinningAlbumArt(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            // Subtle Nothing OS vinyl center spindle dot
             Box(
                 modifier = Modifier
                     .size((size * 0.24f).coerceAtLeast(4.dp))
@@ -364,7 +398,6 @@ private fun SpinningAlbumArt(
                     .border(0.8.dp, Color.White.copy(alpha = 0.55f), CircleShape)
             )
         } else {
-            // Minimalist Nothing vinyl disc fallback when app provides no album art
             Box(
                 modifier = Modifier
                     .size(size * 0.72f)
@@ -383,76 +416,123 @@ private fun SpinningAlbumArt(
     }
 }
 
+/**
+ * Punch-hole-safe compact layout:
+ * - Left edge: spinning album art (media) or crisp icon.
+ * - Center: intentionally empty so centered front cameras never cover any text.
+ * - Right edge: minimal indicator (bars for media, short time for timers, % for battery/BT, dot otherwise).
+ */
 @Composable
 private fun CompactIslandBody(
     event: IslandEvent,
-    minHeightDp: Dp,
+    pillHeightDp: Dp,
     hasMultipleEvents: Boolean,
     powerSave: Boolean
 ) {
     val liveChrono = rememberLiveChronometerText(event)
-    val compactText = liveChrono ?: event.compactLabel.ifBlank { event.title }
+    val iconSize = (pillHeightDp - 12.dp).coerceIn(16.dp, 24.dp)
 
-    Row(
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = minHeightDp)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .fillMaxSize()
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        // Left side of camera punch-hole: artwork or icon only
+        Box(modifier = Modifier.align(Alignment.CenterStart)) {
             if (event.type == IslandEventType.MEDIA) {
                 SpinningAlbumArt(
                     artwork = event.artwork,
                     isPlaying = event.isPlaying,
-                    size = (minHeightDp - 10.dp).coerceIn(18.dp, 26.dp),
+                    size = iconSize,
                     powerSave = powerSave
                 )
             } else {
                 Icon(
                     imageVector = iconForBadge(event.badge),
                     contentDescription = null,
-                    modifier = Modifier.size(15.dp),
+                    modifier = Modifier.size(16.dp),
                     tint = tintForBadge(event)
                 )
             }
-            Text(
-                text = compactText,
-                fontFamily = NothingDotFontFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 11.sp,
-                letterSpacing = 0.8.sp,
-                color = NothingTextPrimaryDark,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
 
-        Spacer(modifier = Modifier.width(6.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (hasMultipleEvents) {
-                Box(
-                    modifier = Modifier
-                        .size(4.dp)
-                        .clip(CircleShape)
-                        .background(NothingTextSecondaryDark)
-                )
+        // Right side of camera punch-hole: ultra-compact metric or minimal dot indicator
+        Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+            when {
+                liveChrono != null -> {
+                    Text(
+                        text = liveChrono,
+                        fontFamily = NothingDotFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.5.sp,
+                        color = NothingRed,
+                        maxLines = 1
+                    )
+                }
+                (event.type == IslandEventType.CHARGING || event.type == IslandEventType.AUDIO_DEVICE) &&
+                    event.compactLabel.endsWith("%") -> {
+                    Text(
+                        text = event.compactLabel,
+                        fontFamily = NothingDotFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        color = tintForBadge(event),
+                        maxLines = 1
+                    )
+                }
+                event.type == IslandEventType.MEDIA -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        val barColor = if (event.isPlaying) NothingRed else NothingTextSecondaryDark
+                        Box(
+                            modifier = Modifier
+                                .width(2.5.dp)
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(barColor.copy(alpha = 0.7f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(2.5.dp)
+                                .height(11.dp)
+                                .clip(CircleShape)
+                                .background(barColor)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(2.5.dp)
+                                .height(7.dp)
+                                .clip(CircleShape)
+                                .background(barColor.copy(alpha = 0.8f))
+                        )
+                    }
+                }
+                else -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (hasMultipleEvents) {
+                            Box(
+                                modifier = Modifier
+                                    .size(4.dp)
+                                    .clip(CircleShape)
+                                    .background(NothingTextSecondaryDark)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(if (event.accentHighlight) NothingRed else tintForBadge(event))
+                        )
+                    }
+                }
             }
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(if (event.accentHighlight) NothingRed else tintForBadge(event))
-            )
         }
     }
 }
@@ -471,9 +551,9 @@ private fun ExpandedIslandBody(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -497,7 +577,7 @@ private fun ExpandedIslandBody(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(NothingSurfaceVariantDark),
+                            .background(if (isLiquidGlass) LiquidGlassChipSurface else NothingSurfaceVariantDark),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -551,7 +631,7 @@ private fun ExpandedIslandBody(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(NothingSurfaceVariantDark)
+                    .background(if (isLiquidGlass) LiquidGlassChipSurface else NothingSurfaceVariantDark)
                     .clickable(onClick = onDismiss),
                 contentAlignment = Alignment.Center
             ) {
@@ -666,11 +746,11 @@ private fun dpAnimationSpec(
     speed: Float
 ): FiniteAnimationSpec<Dp> = when (style) {
     AnimationStyle.FLUID_SPRING -> spring(
-        dampingRatio = 0.82f,
-        stiffness = 750f * speed
+        dampingRatio = 0.88f,
+        stiffness = 700f * speed
     )
     AnimationStyle.SNAPPY -> tween(
-        durationMillis = (140 / speed).toInt().coerceIn(70, 220),
+        durationMillis = (150 / speed).toInt().coerceIn(80, 220),
         easing = FastOutSlowInEasing
     )
     AnimationStyle.MINIMAL_POWER_SAVE -> snap()
