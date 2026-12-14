@@ -31,6 +31,7 @@ data class NotificationRecord(
     val chronometerCountDown: Boolean = false,
     val hasMediaStyle: Boolean = false,
     val postTimeMs: Long = 0L,
+    val artwork: Any? = null,
     val actions: List<NotificationActionRecord> = emptyList(),
     val onOpen: (() -> Unit)? = null
 )
@@ -144,6 +145,7 @@ object NotificationEventMapper {
             badge = IslandBadgeType.CALL,
             accentHighlight = true,
             isPersistent = record.isOngoing,
+            artwork = record.artwork,
             sourcePackage = record.packageName,
             timestampMs = record.postTimeMs,
             actions = mapActions(record.actions, IslandEventType.CALL),
@@ -215,6 +217,7 @@ object NotificationEventMapper {
             badge = IslandBadgeType.NOTIFICATION,
             accentHighlight = false,
             isPersistent = false,
+            artwork = record.artwork,
             sourcePackage = record.packageName,
             timestampMs = record.postTimeMs,
             actions = mapActions(record.actions, IslandEventType.NOTIFICATION),

@@ -241,6 +241,37 @@ class NotificationEventMapperTest {
     }
 
     @Test
+    fun preservesNotificationAndCallArtworkAvatar() {
+        val fakeAvatar = Any()
+        val messageRecord = NotificationRecord(
+            key = "0|wa|99",
+            packageName = "com.whatsapp",
+            appName = "WhatsApp",
+            title = "Laura",
+            text = "Ya estoy llegando",
+            artwork = fakeAvatar
+        )
+        val mappedMessage = NotificationEventMapper.map(messageRecord, selfPackage)
+        assertNotNull(mappedMessage)
+        assertEquals(fakeAvatar, mappedMessage!!.artwork)
+
+        val callRecord = NotificationRecord(
+            key = "0|dialer|100",
+            packageName = "com.google.android.dialer",
+            appName = "Teléfono",
+            title = "Laura",
+            text = "Llamada entrante",
+            category = NotificationEventMapper.CATEGORY_CALL,
+            isOngoing = true,
+            isClearable = false,
+            artwork = fakeAvatar
+        )
+        val mappedCall = NotificationEventMapper.map(callRecord, selfPackage)
+        assertNotNull(mappedCall)
+        assertEquals(fakeAvatar, mappedCall!!.artwork)
+    }
+
+    @Test
     fun chronometerFormatterFormatsStopwatchAndCountdown() {
         assertEquals("00:45", ChronometerFormatter.format(nowMs = 145_000L, baseMs = 100_000L, countDown = false))
         assertEquals("1:02:05", ChronometerFormatter.format(nowMs = 3_725_000L, baseMs = 0L, countDown = false))
