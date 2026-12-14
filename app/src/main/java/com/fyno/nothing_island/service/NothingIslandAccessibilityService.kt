@@ -16,6 +16,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import com.fyno.nothing_island.data.preferences.DataStoreIslandSettingsRepository
 import com.fyno.nothing_island.island.IslandRuntime
 import com.fyno.nothing_island.overlay.IslandWindowController
+import com.fyno.nothing_island.service.system.SystemEventsMonitor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,6 +35,7 @@ class NothingIslandAccessibilityService : AccessibilityService() {
 
     private var serviceScope: CoroutineScope? = null
     private var windowController: IslandWindowController? = null
+    private var systemEventsMonitor: SystemEventsMonitor? = null
     private var screenReceiverRegistered = false
 
     private val screenStateReceiver = object : BroadcastReceiver() {
@@ -73,6 +75,13 @@ class NothingIslandAccessibilityService : AccessibilityService() {
         registerScreenReceiver()
         syncInitialVisibilityGuards()
 
+        val monitor = SystemEventsMonitor(
+            context = applicationContext,
+            stateManager = IslandRuntime.manager
+        )
+        monitor.start()
+        systemEventsMonitor = monitor
+
         val settingsRepository = DataStoreIslandSettingsRepository(applicationContext)
         scope.launch {
             settingsRepository.settings.collectLatest { settings ->
@@ -110,6 +119,8 @@ class NothingIslandAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        systemEventsMonitor?.stop()
+        systemEventsMonitor = null
         unregisterScreenReceiver()
         windowController?.detach()
         windowController = null
